@@ -156,7 +156,7 @@ new IntersectionObserver(async ([seen], watch) => {
   if (!seen.isIntersecting) return;
   watch.disconnect();
   try {
-    stage = (await import('./bouquet.js?v=3')).createBouquet($('#bouquet'));
+    stage = (await import('./bouquet.js?v=4')).createBouquet($('#bouquet'));
     renderBouquet();
     pictureFlowers();
     pictureWraps();

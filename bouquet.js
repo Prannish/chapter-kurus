@@ -2,7 +2,7 @@
 // vendor/three.min.js is three.js 0.187.0 cut down to the names used here: after using a new THREE.* name, rebuild it
 // with esbuild (--bundle --minify --format=esm) from a file that re-exports those names.
 // The ribbon knot sits at 0,0,0, the front of the bouquet faces +z, and flowers grow towards +y.
-import * as THREE from './vendor/three.min.js?v=2';
+import * as THREE from './vendor/three.min.js?v=4';
 
 const { sin, cos, abs, sqrt, min, max, PI } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -45,29 +45,18 @@ function noise(cells) {
   };
 }
 
-const STITCH = 0.038, PER = 6, TILE = PER * STITCH; // one texture tile holds 6 x 6 stitches
+// One turn of yarn: three plies twisted together, each made of fine fibres running along it.
 function yarnTextures() {
-  const N = 384, S = N / PER, h = new Float32Array(N * N), tone = new Float32Array(N * N);
-  const even = Array.from({ length: PER * PER }, () => [wobble(0.14), rnd() * 5 - 2.5, rnd() * 0.24 - 0.12, wobble(0.06)]);
-  // Each stitch is a V of two fat strands, and every strand shows the twist of its plies.
+  const N = 256, h = new Float32Array(N * N), tone = new Float32Array(N * N), streak = noise(32), patch = noise(5);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    let top = 0, shade = 1;
-    for (let oy = -1; oy <= 1; oy++) {
-      const row = Math.floor(y / S) - oy, [size, dx, da, c] = even[((row + PER) % PER) * PER + Math.floor(x / S)];
-      for (const side of [-1, 1]) {
-        const px = (x % S) - S / 2 - side * 15 - dx, py = (y % S) - S / 2 + oy * S;
-        const a = side * 0.52 + da, lx = px * cos(a) + py * sin(a), ly = -px * sin(a) + py * cos(a);
-        const d = (lx / (17 * size)) ** 2 + (ly / 43) ** 2;
-        if (d >= 1) continue;
-        const z = sqrt(1 - d) * (0.84 + 0.16 * abs(sin((ly + lx * 1.3) * 0.36)));
-        if (z > top) { top = z; shade = c; }
-      }
-    }
-    h[y * N + x] = top; tone[y * N + x] = shade;
+    const u = x / N, v = y / N, ply = (u * 3 + v * 2) % 1, z = sqrt(max(0, 1 - (2 * ply - 1) ** 2));
+    const fibre = streak((u * 3 + v * 2) % 1, (v * 0.25 + Math.floor(u * 3 + v * 2) * 0.37) % 1);
+    h[y * N + x] = z * 1.0 + fibre * 0.35;
+    tone[y * N + x] = lerp(0.74, 1, z ** 0.7) * (0.88 + 0.16 * fibre) * (0.95 + 0.07 * patch(u, v));
   }
   return {
-    map: canvasTexture(N, (x, y) => { const v = min(255, 244 * tone[y * N + x] * (0.42 + 0.58 * smooth(0, 0.8, h[y * N + x])) * (0.93 + 0.07 * rnd())); return [v, v, v, 255]; }, true),
-    normalMap: normalTexture(N, h, 6),
+    map: canvasTexture(N, (x, y) => { const v = min(255, 255 * tone[y * N + x]); return [v, v, v, 255]; }, true),
+    normalMap: normalTexture(N, h, 5),
   };
 }
 const fibreTexture = () => canvasTexture(128, () => { const v = 255 * rnd(); return [v, v, v, 255]; });
@@ -104,7 +93,8 @@ class Shape {
     const c = new THREE.Color(colour), start = this.pos.length / 3;
     for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
       const [x, y, z, u = j / nv, v = i / nu, k = 1] = f(i / nu, j / nv);
-      this.pos.push(x, y, z); this.uv.push(u, v); this.col.push(c.r * k, c.g * k, c.b * k);
+      this.pos.push(x, y, z); this.uv.push(u, v); const deep = 1.25 - 0.25 * min(1, k); // light bouncing inside wool keeps creases rich, not grey
+      this.col.push(c.r ** deep * k, c.g ** deep * k, c.b ** deep * k);
       if (i < nu && j < nv) {
         const a = start + i * (nv + 1) + j, b = a + nv + 1;
         this.idx.push(a, a + 1, b, b, a + 1, b + 1);
@@ -123,109 +113,182 @@ class Shape {
   }
 }
 
+/* ---------- crochet: every stitch is a real strand of yarn laid on a curved surface ---------- */
+// A surface is a function (a, b) => [x, y, z]. A path is a list of [a, b, lift], lift being the height above the surface.
+const YARN_R = 0.0205, PITCH = 0.066; // strand radius, and the space one stitch takes
+let coarse = false; // fewer corners per strand, for flowers that are small on screen
+const sub = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+const cross = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+const unit = p => { const l = Math.hypot(...p) || 1; return [p[0] / l, p[1] / l, p[2] / l]; };
+
+function strand(shape, colour, surface, path, r = YARN_R, { sides = 5, taper = 0.55, shade = 1 } = {}) {
+  if (coarse) { sides = 4; if (path.length > 3) path = path.filter((_, i) => i % 2 === 0 || i === path.length - 1); }
+  const e = 0.004, points = [], ups = [];
+  for (const [a, b, lift] of path) {
+    const p = surface(a, b), n = unit(cross(sub(surface(a, b + e), surface(a, b - e)), sub(surface(a + e, b), surface(a - e, b))));
+    points.push([p[0] + n[0] * lift, p[1] + n[1] * lift, p[2] + n[2] * lift]); ups.push(n);
+  }
+  const last = path.length - 1, tone = shade * wobble(0.07), start = rnd();
+  let run = 0;
+  const rings = points.map((p, i) => {
+    const t = unit(sub(points[min(last, i + 1)], points[max(0, i - 1)])), b = unit(cross(t, ups[i])), n = cross(b, t);
+    if (i) run += Math.hypot(...sub(p, points[i - 1]));
+    const end = min(i, last - i) / max(1, last / 2);
+    return { p, b, n, v: start + run / 0.13, r: r * lerp(taper, 1, sqrt(min(1, end * 1.6))), k: lerp(0.8, 1, min(1, end * 1.5)) };
+  });
+  shape.grid(last, sides, colour, (i, j) => {
+    const { p, b, n, v, r: w, k } = rings[Math.round(i * last)], a = -j * 2 * PI, c = cos(a) * w * 1.08, d = sin(a) * w;
+    // The flanks of a strand sit against its neighbours, so less light gets there.
+    return [p[0] + b[0] * c + n[0] * d, p[1] + b[1] * c + n[1] * d, p[2] + b[2] * c + n[2] * d, j, v, tone * k * lerp(0.74, 1, abs(sin(a)))];
+  });
+}
+// Loose fibres standing off the yarn.
+function flyaways(shape, colour, count) {
+  const n = shape.pos.length / 3;
+  for (let i = 0; i < count; i++) {
+    const at = Math.floor(rnd() * n) * 3, p = shape.pos.slice(at, at + 3), d = unit([p[0] + rnd() - 0.5, p[1] * 0.5 + rnd() - 0.2, p[2] + rnd() - 0.5]), q = unit([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]), L = 0.035 + rnd() * 0.06;
+    shape.grid(4, 1, colour, (u, v) => [0, 1, 2].map(k => p[k] + d[k] * L * u + q[k] * (L * 0.7 * u * u + (v - 0.5) * 0.0032)).concat([v, u, 1]));
+  }
+}
+
 // Petal outlines: half the width at each point along the length.
 const round = (W, base = 0.45, peak = 0.62) => u => 0.004 + W * (u < peak ? lerp(base, 1, smooth(0, peak, u)) : sqrt(max(0, 1 - ((u - peak) / (1 - peak)) ** 2)));
 const pointed = (W, base = 0.3, peak = 0.45) => u => 0.004 + W * (u < peak ? lerp(base, 1, smooth(0, peak, u)) : max(0, 1 - ((u - peak) / (1 - peak)) ** 1.7));
 
-// A padded petal. angle(u) is its slope from flat (0) to upright (90 degrees) along its length.
-function petal(shape, colour, { len, width, angle, cup = 0, thick = 0.024, r0 = 0.05, y0 = 0, turn = 0, wave = 0, rib = 0 }) {
-  const rows = 24, spine = [[r0, y0]], off = rad((rnd() - 0.5) * 12), size = wobble(0.07), wide = wobble(0.07);
-  const sway = (rnd() - 0.5) * 0.12, phase = rnd() * 6, tone = wobble(0.05);
-  turn += (rnd() - 0.5) * 0.12; len *= size;
-  const slope = u => angle(u) + off * u;
-  for (let i = 1; i <= rows; i++) {
-    const a = slope((i - 0.5) / rows), [r, y] = spine[i - 1];
-    spine.push([r + cos(a) * len / rows, y + sin(a) * len / rows]);
+// angle(u) is the petal's slope from flat (0) to upright (90 degrees) along its length.
+// stitches 'rows' stand up from the base in rows; 'leaf' fan out from a middle seam.
+function petal(shape, colour, { len, width, angle, cup = 0, r0 = 0.05, y0 = 0, turn = 0, wave = 0, rib = 0, ruffle = 0, stitches = 'leaf', rows = 3, yarn = YARN_R, pitch = PITCH }) {
+  const N = 30, spine = [[r0, y0]], off = rad((rnd() - 0.5) * 14), wide = wobble(0.07);
+  const sway = (rnd() - 0.5) * 0.14, phase = rnd() * 6, dent = (rnd() - 0.5) * 0.5, shade = wobble(0.04);
+  turn += (rnd() - 0.5) * 0.14; len *= wobble(0.07);
+  const slope = u => angle(clamp(u)) + off * u, w = u => width(clamp(u)) * wide;
+  for (let i = 1; i <= N; i++) {
+    const a = slope((i - 0.5) / N), [x, y] = spine[i - 1];
+    spine.push([x + cos(a) * len / N, y + sin(a) * len / N]);
   }
-  shape.grid(rows, 20, colour, (u, v) => {
-    const [r, y] = spine[Math.round(u * rows)], a = slope(u), t = v * 2 * PI, w = width(u) * wide * (1 + 0.025 * sin(u * len / STITCH * 2 * PI));
-    const X = w * cos(t), edge = abs(cos(t));
-    const n = cup * X * X + wave * sin(u * 9 + phase) * (X / 0.15)
-      + thick * min(1, w / 0.05) * sin(t) * (0.8 + 0.7 * edge ** 3) - rib * Math.exp(-((X / 0.022) ** 2)) * sin(PI * min(1, u * 1.1));
-    const R = r - sin(a) * n, Y = y + cos(a) * n, side = X + sway * u * u * len;
-    return [R * sin(turn) + side * cos(turn), Y, R * cos(turn) - side * sin(turn), X / TILE, u * len / TILE, tone * lerp(0.7, 1, smooth(0, 0.5, u))];
-  });
+  const st = sin(turn), ct = cos(turn);
+  // Coordinates are both in length units: X across the petal, S along it.
+  const surface = (X, S) => {
+    const u = S / len, f = clamp(u) * N, i = min(N - 1, Math.floor(f)), a = slope(u), over = (u - clamp(u)) * len;
+    const x = lerp(spine[i][0], spine[i + 1][0], f - i) + cos(a) * over, y = lerp(spine[i][1], spine[i + 1][1], f - i) + sin(a) * over;
+    const n = cup * X * X + ruffle * u * u * (sin(X * 17 + phase) + 0.55 * sin(X * 31 + phase * 2)) + wave * sin(u * 8 + phase) * (X / 0.15) + dent * X * u * u * 0.3 - rib * Math.exp(-((X / 0.03) ** 2)) * sin(PI * min(1, u * 1.1));
+    const R = x - sin(a) * n, side = X + sway * u * u * len;
+    return [R * st + side * ct, y + cos(a) * n, R * ct - side * st];
+  };
+  const inset = u => max(0.002, w(u) - yarn * 0.8);
+  // A thin backing closes the gaps between stitches.
+  shape.grid(12, ruffle ? 20 : 6, colour, (u, v) => { const X = inset(u) * (v * 2 - 1); return [...surface(X, u * len), v * 2, u * 3, (ruffle ? 0.72 : 0.55) * shade]; });
+  if (stitches === 'rows') {
+    let W = 0;
+    for (let i = 0; i <= 10; i++) W = max(W, w(i / 10));
+    const lanes = max(3, Math.round(2 * W / pitch));
+    for (let row = 0; row < rows; row++) for (let i = 0; i < lanes; i++) for (const d of [-1, 1]) {
+      const lean = (rnd() - 0.5) * 0.25, high = wobble(0.15);
+      strand(shape, colour, surface, [0, 0.25, 0.5, 0.75, 1].map(t => {
+        const u = (row + t * 1.12 - 0.06) / rows * 0.97, half = inset(u) / lanes;
+        return [((i * 2 + 1 - lanes) + d * lerp(0.12, 0.52, t) + lean * t + (row % 2 ? 0.25 : -0.25)) * half * 0.96, u * len, yarn * (1.0 * sin(PI * t) * high - 0.35)];
+      }), yarn * clamp(inset(((row + 0.5) / rows)) / lanes / (pitch * 0.42), 0.6, 1.1), { shade });
+    }
+  } else {
+    const count = max(3, Math.round(len / pitch));
+    for (let i = 0; i < count; i++) for (const side of [-1, 1]) for (const d of [0, 1]) {
+      const u0 = (i + 0.2 + d * 0.5) / (count + 0.6), u1 = min(0.985, u0 + 0.55 * w(u0) / len + (d ? 0 : 0.22 / count)), high = wobble(0.2);
+      strand(shape, colour, surface, [0, 0.3, 0.65, 1].map(t => {
+        const u = lerp(u0, u1, t ** 1.3);
+        return [side * inset(u) * lerp(0.04, 1, t), u * len, yarn * (0.95 * sin(PI * lerp(0.12, 0.9, t)) * high - 0.3)];
+      }), yarn * 0.95, { shade });
+    }
+  }
+  // The finishing chain: two strands that wind around each other along the edge.
+  let edge = 0, before = null;
+  const outline = t => { const u = 1 - abs(t) ** 1.7; return [Math.sign(t) * w(u), u * len]; };
+  for (let i = 0; i <= 40; i++) { const q = outline(i / 20 - 1); if (before) edge += Math.hypot(q[0] - before[0], q[1] - before[1]); before = q; }
+  const links = max(4, Math.round(edge / (pitch * 1.25))), steps = links * 4;
+  for (const half of [0, PI]) strand(shape, colour, surface, Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps * 2 - 1, [X, S] = outline(t), a = i / 4 * 2 * PI / 1 * 0.5 + half, k = yarn * 0.75 * sin(a);
+    return [X * (1 + k / max(0.03, abs(X)) * 0.9), S + (abs(t) < 0.35 ? k * (1 - abs(t) / 0.35) : 0), yarn * 0.75 * cos(a)];
+  }), yarn * 1.02, { shade: shade * 1.03, taper: 0.8 });
 }
 const petals = (s, c, n, o, shift = 0) => { for (let i = 0; i < n; i++) petal(s, c, { ...o, turn: (i + shift) * 2 * PI / n }); };
 
-// A crocheted strip rolled up from the middle outwards.
-function rolled(shape, colour, { turns, steps, len, tilt, scallop, ruffle = 0, thick = 0.016, spread, lift }) {
-  const M = 8;
-  shape.grid(turns * steps, M * 2, colour, (p, q) => {
-    const phi = p * turns * 2 * PI, t = 1 - abs(1 - 2 * q), side = q < 0.5 ? 1 : -1;
-    const frill = sin(phi * 7.3) + 0.5 * sin(phi * 11.9 + 2);
-    const L = len(p) * scallop(phi, p), a = tilt(p, t) + ruffle * frill * t * t * (0.4 + p);
-    const mid = tilt(p, t * 0.5), n = side * thick * sqrt(max(0, 1 - t ** 8));
-    const r = 0.015 + spread * p + cos(mid) * L * t - sin(a) * n + cos(a) * L * t * 0.12;
-    const y = lift * (1 - p) + sin(mid) * L * t + cos(a) * n + ruffle * 0.08 * frill * t * t;
-    return [r * sin(phi), y, r * cos(phi), phi * (0.12 + spread * p) / TILE, t * L / TILE, lerp(0.6, 1, t ** 1.2)];
-  });
+// A button worked in rounds. from and to are the first and last round, as a share of the way down the dome.
+function rounds(shape, colour, { r, h, y0 = 0, down = 0.5, yarn = YARN_R, sign = 1 }) {
+  const surface = (phi, q) => { const a = q * PI * down; return [r * sin(a) * sin(phi), y0 + sign * h * cos(a), r * sin(a) * cos(phi)]; };
+  const arc = PI * down * (r + h) / 2, n = max(2, Math.round(arc / (yarn * 2.7)));
+  shape.grid(10, 20, colour, (u, v) => { const p = surface(v * 2 * PI, max(0.01, u)); return [...p, v * 4, u * 2, 0.5]; });
+  for (let i = 0; i < n; i++) {
+    const q = (i + 0.5) / n, around = max(5, Math.round(2 * PI * r * sin(q * PI * down) / (yarn * 2.9)));
+    for (let j = 0; j < around; j++) for (const d of [0, 1]) {
+      const at = (j + (i % 2) * 0.5) / around * 2 * PI, step = 2 * PI / around;
+      strand(shape, colour, surface, [0, 0.5, 1].map(t => [at + step * (d ? 1 - t * 0.55 : t * 0.55), max(0.02, q + (t - 0.5) * 1.15 / n), sign * yarn * (0.75 * sin(PI * t) + 0.15)]), yarn * 0.95, { shade: wobble(0.06) });
+    }
+  }
+}
+// Loops of yarn standing in a ring.
+function curls(shape, colour, { r, y, count, size, yarn = YARN_R }) {
+  const flat = (a, b) => [b * sin(a), y, b * cos(a)], steps = count * 6;
+  strand(shape, colour, flat, Array.from({ length: steps + 1 }, (_, i) => {
+    const a = i / 6 * 2 * PI;
+    return [i / steps * 2 * PI + 0.02 * sin(a * 0.5), r + size * cos(a) * wobble(0.2), size * sin(a) * wobble(0.2)];
+  }), yarn, { taper: 1 });
 }
 
-// A crocheted button worked in rounds; bumps stand for the bobbles of a flower centre.
-function dome(shape, colour, r, h, y0 = 0, { bottom = 0.5, x = 0, z = 0, bumps = 0 } = {}) {
-  shape.grid(bumps ? 30 : 12, bumps ? 60 : 24, colour, (u, v) => {
-    const a = u * PI * bottom, b = v * 2 * PI, k = 1 + bumps * sin(u * 5 * 2 * PI);
-    return [x + r * k * sin(a) * sin(b), y0 + h * k * cos(a), z + r * k * sin(a) * cos(b), v * Math.max(1, Math.round(2 * PI * r / TILE)), -u * r * 1.6 / TILE, lerp(1, 0.8, u) * (1 + bumps * 3 * sin(u * 5 * 2 * PI))];
-  });
-}
-function rod(shape, colour, from, to, r) {
-  shape.grid(8, 8, colour, (u, v) => {
-    const a = -v * 2 * PI, bend = sin(u * PI) * 0.03;
-    return [lerp(from[0], to[0], u) + r * cos(a), lerp(from[1], to[1], u) + bend, lerp(from[2], to[2], u) + r * sin(a)];
-  });
-}
-
-/* ---------- flowers ---------- */
-const GREEN = '#5c8a40';
+/* ---------- flowers, shaped after the ones Chapter Kurus makes ---------- */
+const GREEN = '#6b9447';
 // reach: how far the bloom spreads in its own units. size: how big it is next to the others.
 const KINDS = {
-  Rose: { reach: 0.5, size: 1 }, Sunflower: { reach: 0.56, size: 1.12 }, Tulip: { reach: 0.3, size: 0.66 },
+  Rose: { reach: 0.52, size: 1 }, Sunflower: { reach: 0.56, size: 1.12 }, Tulip: { reach: 0.3, size: 0.66 },
   Lily: { reach: 0.62, size: 1.12 }, Daisy: { reach: 0.48, size: 0.8 }, Carnation: { reach: 0.47, size: 0.92 },
 };
 const FLOWERS = {
   Rose(s, c) {
-    rolled(s, c, { turns: 2.5, steps: 40, spread: 0.06, lift: 0.08, len: p => lerp(0.3, 0.34, p), tilt: (p, t) => rad(lerp(98, 88, p) - 22 * t * p), scallop: phi => 0.9 + 0.1 * abs(sin(phi * 0.8)) });
-    const lip = (from, to, out) => u => rad(lerp(from, to, smooth(0, 0.4, u)) - (to - out) * smooth(0.55, 1, u));
-    petals(s, c, 3, { len: 0.4, width: round(0.2, 0.5, 0.6), cup: 3, r0: 0.05, y0: 0.02, angle: lip(45, 92, 40) });
-    petals(s, c, 4, { len: 0.46, width: round(0.24, 0.45, 0.62), cup: 2.1, r0: 0.07, angle: lip(28, 80, 0) }, 0.3);
-    petals(s, c, 5, { len: 0.48, width: round(0.26, 0.42, 0.62), cup: 1.5, r0: 0.09, y0: -0.02, angle: lip(8, 58, -35) }, 0.1);
-    petals(s, c, 5, { len: 0.46, width: round(0.26, 0.42, 0.62), cup: 0.9, r0: 0.1, y0: -0.05, angle: lip(-5, 28, -45) }, 0.6);
+    const lip = (from, to, out) => u => rad(lerp(from, to, smooth(0, 0.4, u)) - (to - out) * smooth(0.55, 1, u)), o = { stitches: 'rows', yarn: 0.0195 };
+    // The heart is a strip coiled into a tight spiral.
+    const coil = (phi, t) => { const R = 0.028 + phi * 0.0125; return [R * sin(phi), 0.1 + t * 0.29 - phi * 0.004, R * cos(phi)]; };
+    const turns = 2.2 * 2 * PI;
+    s.grid(4, 60, c, (t, v) => [...coil(v * turns, t), v * 9, t * 2, lerp(0.35, 0.6, t)]);
+    for (let phi = 0; phi < turns; phi += 0.05 / (0.04 + phi * 0.0125)) strand(s, c, coil, [0, 0.35, 0.7, 1].map(t => [phi, t, 0.006]), 0.018, { shade: 0.9 });
+    strand(s, c, coil, Array.from({ length: 90 }, (_, i) => [i / 89 * turns, 1 + 0.03 * sin(i * 1.6), 0.008 * cos(i * 1.6)]), 0.022);
+    petals(s, c, 3, { ...o, len: 0.4, width: round(0.2, 0.55, 0.6), cup: 3, r0: 0.06, y0: 0.02, angle: lip(45, 92, 50) });
+    petals(s, c, 4, { ...o, len: 0.45, width: round(0.24, 0.5, 0.6), cup: 2.1, r0: 0.08, angle: lip(28, 80, 8) }, 0.3);
+    petals(s, c, 5, { ...o, len: 0.48, width: round(0.26, 0.45, 0.6), cup: 1.5, r0: 0.1, y0: -0.02, angle: lip(8, 56, -28) }, 0.1);
+    petals(s, c, 5, { ...o, len: 0.47, width: round(0.27, 0.45, 0.6), cup: 0.9, r0: 0.1, y0: -0.06, angle: lip(-5, 26, -40), wave: 0.02 }, 0.6);
   },
   Sunflower(s, c) {
-    const o = { width: pointed(0.082, 0.55, 0.45), cup: 2, r0: 0.2, rib: 0.014 };
-    petals(s, c, 14, { ...o, len: 0.37, angle: u => rad(2 + 10 * u - 26 * u * u), y0: -0.02 });
-    petals(s, c, 14, { ...o, len: 0.33, angle: u => rad(30 - 34 * u), y0: 0.02 }, 0.5);
-    dome(s, '#5a3320', 0.255, 0.13, 0.01, { bumps: 0.03 });
-    dome(s, '#3d2114', 0.12, 0.045, 0.11, { bumps: 0.03 });
+    const o = { width: round(0.088, 0.6, 0.5), cup: 2.4, r0: 0.22, pitch: 0.062, yarn: 0.0185 };
+    petals(s, c, 14, { ...o, len: 0.33, angle: u => rad(4 - 22 * u * u), y0: -0.02, wave: 0.01 });
+    petals(s, c, 13, { ...o, len: 0.28, angle: u => rad(38 - 40 * u), y0: 0.02, wave: 0.01 }, 0.5);
+    rounds(s, '#5b3524', { r: 0.2, h: 0.12, y0: 0.05, yarn: 0.0175 });
+    curls(s, '#4e2c1d', { r: 0.225, y: 0.07, count: 30, size: 0.032, yarn: 0.0175 });
+    curls(s, '#583221', { r: 0.18, y: 0.115, count: 24, size: 0.026, yarn: 0.0175 });
   },
   Tulip(s, c) {
-    const o = { width: round(0.235, 0.5, 0.45), thick: 0.026, r0: 0.02, rib: 0.012 };
-    petals(s, c, 3, { ...o, len: 0.78, cup: 1.9, angle: u => rad(lerp(15, 101, smooth(0, 0.42, u))) });
-    petals(s, c, 3, { ...o, len: 0.8, cup: 1.5, angle: u => rad(lerp(0, 99, smooth(0, 0.45, u)) - 30 * smooth(0.72, 1, u)) }, 0.5);
+    const o = { width: round(0.235, 0.5, 0.45), r0: 0.02, stitches: 'rows', rows: 5 };
+    petals(s, c, 3, { ...o, len: 0.76, cup: 1.9, angle: u => rad(lerp(15, 101, smooth(0, 0.42, u))) });
+    petals(s, c, 3, { ...o, len: 0.79, cup: 1.5, angle: u => rad(lerp(0, 99, smooth(0, 0.45, u)) - 34 * smooth(0.72, 1, u)) }, 0.5);
   },
   Lily(s, c) {
-    const o = { width: pointed(0.14, 0.32, 0.5), r0: 0.03, wave: 0.014, rib: 0.026, cup: 1.5 };
-    petals(s, c, 3, { ...o, len: 0.76, angle: u => rad(58 - 100 * u ** 1.5) });
-    petals(s, c, 3, { ...o, len: 0.72, angle: u => rad(66 - 92 * u ** 1.6), y0: 0.02 }, 0.5);
-    for (let i = 0; i < 6; i++) {
-      const a = i * PI / 3 + 0.3, k = 0.13 * wobble(0.25), tip = [k * sin(a), 0.42 * wobble(0.1), k * cos(a)];
-      rod(s, '#c5cf83', [0, 0.05, 0], tip, 0.011);
-      dome(s, '#7a3b1c', 0.024, 0.045, tip[1] + 0.02, { bottom: 1, x: tip[0], z: tip[2] });
+    // Hers has five petals and yellow loops in the middle.
+    petals(s, c, 5, { len: 0.7, width: pointed(0.155, 0.3, 0.46), r0: 0.05, wave: 0.02, rib: 0.03, cup: 1.4, angle: u => rad(48 - 84 * u ** 1.4) });
+    for (let i = 0; i < 5; i++) {
+      const a = i * 2 * PI / 5 + 0.6, k = 0.12 * wobble(0.2), up = 0.3 * wobble(0.15), plane = (x, y) => [x * sin(a), y, x * cos(a) + 0.0001];
+      strand(s, '#efbe2c', plane, [[0.01, 0.06, 0], [k * 0.45, up * 0.6, 0.02], [k, up, 0.03], [k * 1.25, up * 0.86, 0], [k * 0.95, up * 0.55, -0.02], [0.02, 0.07, 0]], 0.0125, { taper: 0.9 });
     }
   },
   Daisy(s, c) {
-    petals(s, c, 10, { len: 0.36, r0: 0.11, cup: 1.4, thick: 0.032, rib: 0.012, width: round(0.108, 0.5, 0.66), angle: u => rad(20 - 34 * u) });
-    dome(s, '#f2b21a', 0.17, 0.12, 0.01, { bumps: 0.035 });
+    petals(s, c, 9, { len: 0.35, r0: 0.12, cup: 1.4, rib: 0.012, width: round(0.112, 0.5, 0.62), angle: u => rad(20 - 34 * u), yarn: 0.019 });
+    rounds(s, '#f0b21c', { r: 0.17, h: 0.11, y0: 0.01, yarn: 0.0185 });
   },
   Carnation(s, c) {
-    rolled(s, c, {
-      turns: 5, steps: 84, spread: 0.13, lift: 0.14, ruffle: 0.45, len: p => lerp(0.24, 0.4, p) * (1 - 0.75 * smooth(0.96, 1, p)),
-      tilt: (p, t) => rad(lerp(94, 24, p) - 26 * t * p), scallop: phi => 0.93 + 0.07 * sin(phi * 21),
-    });
+    const o = { stitches: 'rows', width: round(0.25, 0.3, 0.72), ruffle: 0.062, pitch: 0.06, yarn: 0.0185 };
+    petals(s, c, 6, { ...o, len: 0.42, r0: 0.07, y0: 0, angle: u => rad(24 - 40 * u) });
+    petals(s, c, 6, { ...o, len: 0.41, r0: 0.06, y0: 0.02, angle: u => rad(48 - 38 * u) }, 0.5);
+    petals(s, c, 5, { ...o, len: 0.41, r0: 0.05, y0: 0.03, angle: u => rad(68 - 32 * u) }, 0.2);
+    petals(s, c, 4, { ...o, len: 0.4, r0: 0.03, y0: 0.04, angle: u => rad(84 - 22 * u) }, 0.7);
+    petals(s, c, 2, { ...o, len: 0.38, r0: 0.01, y0: 0.05, width: round(0.18, 0.4, 0.7), angle: () => rad(90) }, 0.1);
   },
   Leaves(s) {
-    for (const [turn, len] of [[0, 0.62], [2.3, 0.52]]) petal(s, GREEN, { turn, len, r0: 0.05, y0: -0.08, cup: 1.6, thick: 0.018, rib: 0.03, wave: 0.02, width: pointed(0.13, 0.25, 0.42), angle: u => rad(26 - 62 * u) });
+    for (const [turn, len] of [[0, 0.62], [2.3, 0.52]]) petal(s, GREEN, { turn, len, r0: 0.05, y0: -0.08, cup: 1.6, rib: 0.035, wave: 0.025, width: pointed(0.125, 0.25, 0.42), angle: u => rad(26 - 62 * u) });
   },
 };
 
@@ -370,7 +433,7 @@ const EXPOSURES = 80;
 export function createBouquet(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: false });
   renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 1.35;
+  renderer.toneMappingExposure = 1.5;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
@@ -400,14 +463,21 @@ export function createBouquet(canvas) {
   const likeness = m => Object.assign(m.clone(), { onBeforeCompile: m.onBeforeCompile, customProgramCacheKey: m.customProgramCacheKey });
   const crease = creaseTexture(), weak = k => new THREE.Vector2(k, k);
   const yarnMaps = yarnTextures(), fibres = fibreTexture();
-  const yarn = new THREE.MeshStandardMaterial({ ...yarnMaps, vertexColors, roughness: 1, side, normalScale: weak(0.9) });
+  const yarn = new THREE.MeshStandardMaterial({ ...yarnMaps, vertexColors, roughness: 0.82, side, normalScale: weak(0.8) });
+  // Wool lets light seep around its edges, so shade it more softly than a hard surface.
+  const soft = p => {
+    p.fragmentShader = p.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+      'reflectedLight.directDiffuse += irradiance *', 'reflectedLight.directDiffuse += saturate( ( dot( geometryNormal, directLight.direction ) + 0.3 ) / 1.3 ) * directLight.color *'));
+  };
+  yarn.onBeforeCompile = soft;
   // Loose fibres: the same flower drawn slightly larger, kept only where a fibre grows.
   const fluff = new THREE.MeshStandardMaterial({ map: yarnMaps.map, vertexColors, roughness: 1, side });
   fluff.onBeforeCompile = p => {
+    soft(p);
     Object.assign(p.uniforms, { fuzz, fibres: { value: fibres } });
-    p.vertexShader = 'uniform float fuzz;\n' + p.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * fuzz * 0.03;');
+    p.vertexShader = 'uniform float fuzz;\n' + p.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * fuzz * 0.034;');
     p.fragmentShader = 'uniform float fuzz;\nuniform sampler2D fibres;\n' + p.fragmentShader.replace('#include <map_fragment>',
-      '#include <map_fragment>\nif (texture2D(fibres, vMapUv * 1.3 + fuzz * 0.03).r < 0.6 + 0.4 * fuzz) discard;\ndiffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb, 0.7) * 1.08;');
+      '#include <map_fragment>\nif (texture2D(fibres, vMapUv * 0.35 + fuzz * 0.02).r < 0.52 + 0.48 * fuzz) discard;\ndiffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb, 0.7) * 1.08;');
   };
   const mats = {
     kraft: new THREE.MeshStandardMaterial({ map: kraftTexture(), normalMap: crease, normalScale: weak(0.35), vertexColors, roughness: 0.82, side }),
@@ -433,6 +503,7 @@ export function createBouquet(canvas) {
     const lamp = (colour, power) => {
       const l = new THREE.DirectionalLight(colour, power);
       l.castShadow = true;
+      l.shadow.autoUpdate = false;
       l.shadow.mapSize.set(1024, 1024);
       Object.assign(l.shadow.camera, { left: -3.6, right: 3.6, top: 3.6, bottom: -3.6, near: 1, far: 22 });
       l.shadow.bias = -0.0012;
@@ -459,13 +530,15 @@ export function createBouquet(canvas) {
   const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 80);
 
   const blooms = new Map();
-  function bloom(kind, hex) {
-    const id = kind + hex;
+  function bloom(kind, hex, small) {
+    const id = kind + hex + small;
     if (!blooms.has(id)) {
       seed = 1 + kind.length * 97 + kind.charCodeAt(0); // the same flower every time
+      coarse = small;
       const s = new Shape();
       FLOWERS[kind](s, hex);
-      if (kind !== 'Leaves') dome(s, GREEN, kind === 'Sunflower' ? 0.2 : 0.1, -0.13, 0.0);
+      flyaways(s, kind === 'Leaves' ? GREEN : hex, (kind === 'Leaves' ? 60 : 260) / (small ? 4 : 1));
+      if (kind !== 'Leaves') rounds(s, GREEN, { r: { Sunflower: 0.22, Carnation: 0.14 }[kind] || 0.11, h: kind === 'Carnation' ? 0.26 : 0.13, sign: -1 });
       blooms.set(id, s.build());
     }
     return blooms.get(id);
@@ -474,7 +547,7 @@ export function createBouquet(canvas) {
   function stemMesh(curve, r = 0.034) {
     const tube = new THREE.TubeGeometry(curve, 24, r, 10), c = new THREE.Color(GREEN), n = tube.attributes.position.count, uv = tube.attributes.uv;
     tube.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3));
-    for (let k = 0; k < n; k++) uv.setXY(k, uv.getY(k), uv.getX(k) * 9);
+    for (let k = 0; k < n; k++) uv.setXY(k, uv.getY(k), uv.getX(k) * 26);
     const m = knitted(tube);
     m.userData.own = true;
     return m;
@@ -513,12 +586,12 @@ export function createBouquet(canvas) {
       head.addScaledVector(new THREE.Vector3(0, cos(t), sin(t)), disc.rise * (1 - 1.3 * far * far) + jz * 0.1 - 0.06);
       const scale = r / KINDS[kind].reach;
       if (kind === 'Tulip') { face.lerp(up, 0.35).normalize(); head.addScaledVector(face, -0.3 * scale); }
-      const m = knitted(bloom(kind, hex));
+      const m = knitted(bloom(kind, hex, true));
       m.position.copy(head);
       m.quaternion.setFromUnitVectors(up, face);
       m.rotateY(i * 2.4 + jx);
       m.scale.setScalar(scale);
-      const leaf = knitted(bloom('Leaves', ''));
+      const leaf = knitted(bloom('Leaves', '', true));
       leaf.position.copy(head).addScaledVector(face, -0.05);
       leaf.quaternion.setFromUnitVectors(up, face);
       leaf.rotateY(Math.atan2(x, -y) + jz * 2);
@@ -556,6 +629,7 @@ export function createBouquet(canvas) {
   const mainFilm = film(), smallFilm = film();
 
   const hemi = new THREE.Vector3(), tip = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-0.1, 0.86, 0.5).normalize());
+  let quick = false, turns = false;
   function expose(set, f, w, h, aimCamera) {
     if (f.one.width !== w || f.one.height !== h) { f.one.setSize(w, h); f.sum.setSize(w, h); f.count = 0; }
     const i = ++f.count, H = b => halton(i, b);
@@ -567,6 +641,10 @@ export function createBouquet(canvas) {
     shot.value = i % 64;
     fuzz.value = H(11);
     aimCamera();
+    // One exposure per frame means the lamps stand still, so refresh their shadows in turns.
+    const both = !quick || !set.key.shadow.map;
+    set.key.shadow.needsUpdate = both || (turns = !turns);
+    set.sky.shadow.needsUpdate = both || !turns;
     camera.setViewOffset(w, h, H(13) - 0.5, H(17) - 0.5, w, h);
     renderer.setRenderTarget(f.one);
     renderer.render(set.scene, camera);
@@ -612,6 +690,8 @@ export function createBouquet(canvas) {
     if (now - last < 200) pace = clamp(pace + (now - last > 30 ? -1 : now - last < 19 ? 0.25 : 0), 1, 8);
     last = now;
     if (moving) { turn += (turnTo - turn) * 0.16; tilt += (tiltTo - tilt) * 0.16; mainFilm.count = 0; } else { turn = turnTo; tilt = tiltTo; }
+    quick = moving && pace < 2;
+    fluff.visible = !moving; // loose fibres are too fine to see in motion
     if (fit() && mainFilm.count < EXPOSURES) {
       main.pivot.rotation.y = turn;
       const w = canvas.width, h = canvas.height;
@@ -670,7 +750,7 @@ export function createBouquet(canvas) {
         const { pivot, backdrop } = small, tulip = kind === 'Tulip', up = new THREE.Vector3(0, 1, 0);
         empty(pivot);
         backdrop.position.y = -1.7;
-        const face = new THREE.Vector3(0.12, tulip ? 0.95 : 0.55, tulip ? 0.3 : 0.83).normalize(), m = knitted(bloom(kind, hex)), leaf = knitted(bloom('Leaves', ''));
+        const face = new THREE.Vector3(0.12, tulip ? 0.95 : 0.55, tulip ? 0.3 : 0.83).normalize(), m = knitted(bloom(kind, hex, false)), leaf = knitted(bloom('Leaves', '', false));
         m.quaternion.setFromUnitVectors(up, face);
         m.scale.setScalar(0.5 / KINDS[kind].reach * (tulip ? 0.66 : 1));
         const base = new THREE.Vector3(-0.1, -1.7, -0.15);
