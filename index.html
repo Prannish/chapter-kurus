@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chapter Kurus | Handmade crochet gifts in Kathmandu</title>
+<meta name="description" content="Crochet bouquets, flower pots, dolls and pouches, handmade in Kathmandu and customised to your budget. Order on Instagram @chapter_kurus.">
+<meta property="og:title" content="Chapter Kurus, handmade crochet gifts">
+<meta property="og:description" content="Bring your imagination to life in yarn. Customised to your budget.">
+<meta property="og:image" content="https://prannish.github.io/chapter-kurus/img/25.webp">
+<meta name="theme-color" content="#ffd3ec">
+<link rel="icon" href="img/logo.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Mukta:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#shop">Skip to the shop</a>
+
+<header class="bar">
+  <a href="#top" class="logo"><img src="img/logo.webp" alt="Chapter Kurus, home" width="76" height="76"></a>
+  <nav aria-label="Main">
+    <a href="#shop">Shop</a>
+    <a href="#build">Design a bouquet</a>
+    <a href="#questions">Questions</a>
+  </nav>
+  <button type="button" class="btn" id="open-basket">Basket <span id="count">0</span></button>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="hero-text">
+      <h1>Bring your imagination to life in yarn</h1>
+      <p><span lang="ne">कुरुस</span> (kurus) is Nepali for crochet. We make flowers, dolls and small gifts by hand in Kathmandu, in your colours and within your budget.</p>
+      <div class="row">
+        <a class="btn yellow" href="#shop">Shop the gifts</a>
+        <a class="btn line" href="#build">Design a bouquet</a>
+      </div>
+    </div>
+    <div class="hero-pic"><img src="img/25.webp" alt="A hand holding a small crochet pot with two crochet sunflowers" width="1049" height="1400"></div>
+    <svg class="yarn" viewBox="0 0 1200 200" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M-10 140C150 80 300 190 480 160C640 130 640 20 560 25C480 30 500 165 680 165C860 165 1000 90 1210 130"/></svg>
+  </section>
+
+  <section class="wrap" id="shop">
+    <h2>Pick something handmade</h2>
+    <p class="lead">Every piece can be remade in the colours you like. Prices are a guide, and we confirm them when you message.</p>
+    <div id="cats" role="group" aria-label="Filter by type"></div>
+    <ul id="grid"></ul>
+  </section>
+
+  <section class="pink" id="build">
+    <div class="wrap build">
+      <div class="preview">
+        <svg id="bouquet" viewBox="20 0 360 490" role="img"></svg>
+        <p id="stems" aria-live="polite"></p>
+      </div>
+      <form id="builder">
+        <h2>Design a bouquet</h2>
+        <p class="lead">Choose up to 12 flowers and tell us your budget. We reply with what we can make for it.</p>
+        <fieldset><legend>Yarn colour</legend><div id="yarns" class="dots"></div></fieldset>
+        <fieldset><legend>Tap a flower to add it</legend><div id="flowers"></div>
+          <button type="button" class="btn line small" id="undo">Remove last flower</button></fieldset>
+        <fieldset><legend>Wrapping</legend><div id="wraps" class="dots"></div></fieldset>
+        <label class="field">Budget
+          <select id="budget"><option>Under Rs. 500</option><option selected>Rs. 500 to 1,000</option><option>Rs. 1,000 to 2,000</option><option>Over Rs. 2,000</option><option>Not sure yet</option></select>
+        </label>
+        <label class="field">Words for the card (optional)
+          <textarea id="note" rows="2" maxlength="200"></textarea>
+        </label>
+        <button class="btn yellow" id="add-custom">Add bouquet to basket</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="wrap how">
+    <h2>How ordering works</h2>
+    <ol>
+      <li><h3>Fill your basket</h3><p>Choose from the shop, design a bouquet, or do both.</p></li>
+      <li><h3>Send it on Instagram</h3><p>We write the message for you. Paste it into our chat and press send.</p></li>
+      <li><h3>We make it</h3><p>We agree on price, colours and delivery with you, then start crocheting.</p></li>
+    </ol>
+  </section>
+
+  <section class="story">
+    <div class="wrap">
+      <img src="img/39.webp" alt="Someone holding a large crochet sunflower" width="1100" height="1371" loading="lazy">
+      <div>
+        <h2>The first flower was for herself</h2>
+        <p>Before there was a shop, there was a teenager with slow evenings and a crochet hook. The first flower she was ever given was one she had made.</p>
+        <p>That hobby became Chapter Kurus. Every order is still made by hand, one stitch at a time.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" id="questions">
+    <h2>Questions</h2>
+    <details><summary>How long does an order take?</summary><p>It depends on the piece. Detailed custom dolls need about two weeks, so message early if you have a date in mind.</p></details>
+    <details><summary>Where do you deliver?</summary><p>We are based in the Kathmandu Valley: Kathmandu, Lalitpur, Bhaktapur and Kirtipur. If you are somewhere else, message us and we will tell you what is possible.</p></details>
+    <details><summary>Can you make something that isn't in the shop?</summary><p>Yes. Send a photo or describe the person it is for, along with your budget, and we will suggest something.</p></details>
+    <details><summary>Do you take bulk orders?</summary><p>Yes, for events, classes and offices. Tell us how many you need and by when.</p></details>
+    <details><summary>How do I look after crochet flowers?</summary><p>Keep them dry and out of strong sun. Dust them with a soft brush, and dab marks with a damp cloth.</p></details>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <h2>Have an idea? Send it over.</h2>
+    <a class="btn yellow" href="https://ig.me/m/chapter_kurus" target="_blank" rel="noopener">Message us on Instagram</a>
+    <p><a href="https://www.instagram.com/chapter_kurus/" target="_blank" rel="noopener">Instagram and customer reviews</a>
+       <a href="https://www.tiktok.com/@chapter_kurus" target="_blank" rel="noopener">TikTok</a>
+       <a href="https://www.facebook.com/profile.php?id=61586820554116" target="_blank" rel="noopener">Facebook</a></p>
+  </div>
+</footer>
+
+<p id="status" role="status"></p>
+
+<dialog id="basket" aria-labelledby="basket-title">
+  <div class="sheet">
+    <form method="dialog" class="top"><h2 id="basket-title">Your basket</h2><button class="btn line small" id="close">Close</button></form>
+    <p id="empty">Nothing here yet. Add a gift from the shop or design a bouquet.</p>
+    <ul id="lines"></ul>
+    <div id="checkout">
+      <p class="sum">Total <strong id="total"></strong></p>
+      <label class="field">Your message to us<textarea id="message" rows="6" readonly></textarea></label>
+      <a class="btn yellow" id="send" href="https://ig.me/m/chapter_kurus" target="_blank" rel="noopener">Copy message and open Instagram</a>
+      <p id="copied" role="status"></p>
+    </div>
+  </div>
+</dialog>
+
+<script src="products.js"></script>
+<script src="order.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
