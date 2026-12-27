@@ -87,23 +87,26 @@ const MAX_STEMS = 12;
 const YARN = { Red: '#c4202f', Pink: '#f48fbf', White: '#fff7ee', Yellow: '#f7b917', Orange: '#f08038', Blue: '#5aa9de', Mint: '#7ccfc2', Purple: '#8b5bb5' };
 const RIBBONS = { Red: '#c8102e', Yellow: '#ffcf1f' };
 const FLOWERS = ['Rose', 'Sunflower', 'Tulip', 'Lily', 'Daisy', 'Carnation'];
-const WRAPS = { Cone: 'Brown', Layered: 'Pink', 'Gold edge': 'White' }; // the same names as WRAPS in bouquet.js, with the usual colour
+// The same names as WRAPS in bouquet.js, with what each one usually comes with.
+const WRAPS = { Cone: { colour: 'Brown', filler: 'None' }, Layered: { colour: 'Pink', filler: 'None' }, 'Gold edge': { colour: 'White', filler: 'Net' } };
+const FILLERS = ['None', 'Net', "Baby's breath"];
+const FILLER_COLOURS = { White: '#ffffff', Cream: '#f6e7c4', Pink: '#f7a8c4', Red: '#d3263b', Yellow: '#fbd34a', Blue: '#7db9e8', Purple: '#a884d6', Black: '#2b2725' };
 const PAPERS = { White: '#ffffff', Cream: '#f3e2c2', Brown: '#cb9867', Pink: '#f3b3c0', Red: '#c5283c', Yellow: '#f6c65b', Mint: '#9fdcd2', Black: '#2b2725' };
 let stems = [['Rose', 'Pink'], ['Daisy', 'White'], ['Tulip', 'Blue'], ['Lily', 'White'], ['Sunflower', 'Yellow'], ['Rose', 'Red'], ['Carnation', 'Pink']];
-let yarn = 'Pink', wrap = 'Gold edge', wrapColour = 'White', ribbon = 'Red';
-let colourPicked = false; // until the visitor picks a paper colour, each style shows its usual one
+let yarn = 'Pink', wrap = 'Gold edge', wrapColour = 'White', ribbon = 'Red', filler = 'Net', fillerColour = 'White';
+let colourPicked = false, fillerPicked = false; // until the visitor picks, each style shows its usual ones
 let stage = null; // the 3D view, once bouquet.js has loaded
 
-const bouquetPrice = () => bouquetRows(stems, wrap, wrapColour, BOUQUET_PRICES);
+const bouquetPrice = () => bouquetRows({ stems, wrap, wrapColour, filler, fillerColour }, BOUQUET_PRICES);
 const describeStems = () => bouquetPrice().filter(r => r.qty).map(r => `${r.qty} ${r.name}`).join(', ');
 
 function renderBouquet() {
-  const look = `${wrapColour.toLowerCase()} ${wrap.toLowerCase()} wrapping, ${ribbon.toLowerCase()} ribbon`;
+  const look = `${wrapColour.toLowerCase()} ${wrap.toLowerCase()} wrapping, ${ribbon.toLowerCase()} ribbon` + (filler === 'None' ? '' : `, ${fillerColour.toLowerCase()} ${filler.toLowerCase()}`);
   $('#bouquet').setAttribute('aria-label', `3D bouquet, turn it with the arrow keys: ${stems.length ? describeStems() : 'no flowers'}, ${look}`);
   $('#stems').textContent = stems.length ? describeStems() : 'No flowers yet. Pick a colour, then tap a flower.';
   $('#undo').disabled = $('#add-custom').disabled = !stems.length;
   document.querySelectorAll('#flowers button').forEach(b => { b.disabled = stems.length >= MAX_STEMS; });
-  stage?.show({ stems: stems.map(([f, c]) => [f, YARN[c]]), wrap, wrapColour: PAPERS[wrapColour], ribbon: RIBBONS[ribbon] });
+  stage?.show({ stems: stems.map(([f, c]) => [f, YARN[c]]), wrap, wrapColour: PAPERS[wrapColour], ribbon: RIBBONS[ribbon], filler, fillerColour: FILLER_COLOURS[fillerColour] });
   const rows = bouquetPrice(), total = rows.reduce((sum, r) => sum + r.price, 0);
   $('#bill').replaceChildren(...rows.map(r => el('li', {}, el('span', { textContent: (r.qty ? r.qty + ' ' : '') + r.name }), el('span', { textContent: priceText(r.price) }))));
   $('#bill-total').textContent = priceText(stems.length ? total : 0);
@@ -111,8 +114,10 @@ function renderBouquet() {
 const SAMPLE = [['Rose', YARN.Pink], ['Daisy', YARN.White], ['Rose', YARN.Red], ['Daisy', YARN.White], ['Rose', YARN.Pink]];
 const pictureWraps = () => document.querySelectorAll('#wraps canvas').forEach((c, i) => {
   const [style, usual] = Object.entries(WRAPS)[i];
-  stage?.pictureWrap(c, { stems: SAMPLE, wrap: style, wrapColour: PAPERS[colourPicked ? wrapColour : usual], ribbon: RIBBONS.Red });
+  stage?.pictureWrap(c, { stems: SAMPLE, wrap: style, wrapColour: PAPERS[colourPicked ? wrapColour : usual.colour], ribbon: RIBBONS.Red, filler: usual.filler, fillerColour: FILLER_COLOURS.White });
 });
+const pictureFillers = () => document.querySelectorAll('#fillers canvas').forEach((c, i) =>
+  stage?.pictureWrap(c, { stems: SAMPLE.slice(0, 3), wrap: 'Gold edge', wrapColour: PAPERS.Brown, ribbon: RIBBONS.Red, filler: FILLERS[i], fillerColour: FILLER_COLOURS[fillerColour] }, true));
 const pictureFlowers = () => document.querySelectorAll('#flowers canvas').forEach((c, i) => stage?.pictureFlower(c, FLOWERS[i], YARN[yarn]));
 
 function swatches(box, colours, name, current, pick) {
@@ -126,18 +131,27 @@ function swatches(box, colours, name, current, pick) {
 swatches('#yarns', YARN, 'yarn', yarn, v => { yarn = v; pictureFlowers(); });
 swatches('#ribbons', RIBBONS, 'ribbon', ribbon, v => { ribbon = v; });
 swatches('#papers', PAPERS, 'paper', wrapColour, v => { wrapColour = v; colourPicked = true; pictureWraps(); });
+swatches('#filler-colours', FILLER_COLOURS, 'filler-colour', fillerColour, v => { fillerColour = v; pictureFillers(); });
+const showFillerColours = () => { $('#filler-colours').closest('fieldset').hidden = filler === 'None'; };
 function pickWrap(w) {
   wrap = w;
   if (!colourPicked) {
-    wrapColour = WRAPS[w];
+    wrapColour = WRAPS[w].colour;
     document.querySelector(`#papers input[value="${wrapColour}"]`).checked = true;
+  }
+  if (!fillerPicked) {
+    filler = WRAPS[w].filler;
+    document.querySelector(`#fillers input[value="${filler}"]`).checked = true;
+    showFillerColours();
   }
   renderBouquet();
 }
 const withPrice = (name, price) => [name, el('small', { textContent: priceText(price) })];
-$('#wraps').append(...Object.keys(WRAPS).map(w => el('label', {},
-  el('input', { type: 'radio', name: 'wrap', value: w, checked: w === wrap, onchange: () => pickWrap(w) }),
-  el('span', { className: 'pic' }, el('canvas', { width: 380, height: 440 }), ...withPrice(w, BOUQUET_PRICES.wraps[w])))));
+const pictureChoices = (box, name, names, current, prices, height, pick) => $(box).append(...names.map(n => el('label', {},
+  el('input', { type: 'radio', name, value: n, checked: n === current, onchange: () => pick(n) }),
+  el('span', { className: 'pic' }, el('canvas', { width: 380, height }), ...withPrice(n, prices[n])))));
+pictureChoices('#wraps', 'wrap', Object.keys(WRAPS), wrap, BOUQUET_PRICES.wraps, 440, pickWrap);
+pictureChoices('#fillers', 'filler', FILLERS, filler, BOUQUET_PRICES.fillers, 340, f => { filler = f; fillerPicked = true; showFillerColours(); renderBouquet(); });
 
 $('#flowers').append(...FLOWERS.map(f =>
   el('button', { type: 'button', onclick: () => { stems.push([f, yarn]); renderBouquet(); } }, el('canvas', { width: 380, height: 360 }), ...withPrice(f, BOUQUET_PRICES.flowers[f]))));
@@ -147,7 +161,7 @@ $('#builder').onsubmit = e => {
   const note = $('#note').value.trim();
   addToBasket({
     id: 'custom-' + Date.now(), name: 'Custom bouquet', price: bouquetPrice().reduce((sum, r) => sum + r.price, 0),
-    details: [`Flowers: ${describeStems()}`, `Wrap: ${wrap.toLowerCase()}, ${wrapColour.toLowerCase()}`, `Ribbon: ${ribbon.toLowerCase()}`, note && `Card: "${note}"`].filter(Boolean).join('\n'),
+    details: [`Flowers: ${describeStems()}`, `Wrap: ${wrap.toLowerCase()}, ${wrapColour.toLowerCase()}`, `Ribbon: ${ribbon.toLowerCase()}`, filler !== 'None' && `Around the flowers: ${filler.toLowerCase()}, ${fillerColour.toLowerCase()}`, note && `Card: "${note}"`].filter(Boolean).join('\n'),
   });
 };
 
@@ -156,10 +170,11 @@ new IntersectionObserver(async ([seen], watch) => {
   if (!seen.isIntersecting) return;
   watch.disconnect();
   try {
-    stage = (await import('./bouquet.js?v=4')).createBouquet($('#bouquet'));
+    stage = (await import('./bouquet.js?v=5')).createBouquet($('#bouquet'));
     renderBouquet();
     pictureFlowers();
     pictureWraps();
+    pictureFillers();
   } catch (err) {
     console.error(err);
     stage = null;

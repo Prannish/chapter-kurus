@@ -16,8 +16,8 @@ function orderMessage(lines) {
     'My delivery area: '].join('\n');
 }
 
-// Rows for a designed bouquet: one per kind and colour of flower, then the wrapping. stems is [[flower, colour], ...].
-function bouquetRows(stems, wrap, wrapColour, prices) {
+// Rows for a designed bouquet: one per kind and colour of flower, then the wrapping and the filler. stems is [[flower, colour], ...].
+function bouquetRows({ stems, wrap, wrapColour, filler, fillerColour }, prices) {
   const tally = new Map();
   for (const [flower, colour] of stems) {
     const name = `${colour.toLowerCase()} ${flower.toLowerCase()}`, row = tally.get(name) || { name, qty: 0, price: 0 };
@@ -25,7 +25,9 @@ function bouquetRows(stems, wrap, wrapColour, prices) {
     row.price += prices.flowers[flower];
     tally.set(name, row);
   }
-  return [...tally.values(), { name: `${wrapColour.toLowerCase()} ${wrap.toLowerCase()} wrapping with ribbon`, price: prices.wraps[wrap] }];
+  const rows = [...tally.values(), { name: `${wrapColour.toLowerCase()} ${wrap.toLowerCase()} wrapping with ribbon`, price: prices.wraps[wrap] }];
+  if (filler !== 'None') rows.push({ name: `${fillerColour.toLowerCase()} ${filler.toLowerCase()}`, price: prices.fillers[filler] });
+  return rows;
 }
 
 if (typeof module !== 'undefined') module.exports = { orderTotal, orderMessage, bouquetRows };

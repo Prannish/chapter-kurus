@@ -2,7 +2,7 @@
 // vendor/three.min.js is three.js 0.187.0 cut down to the names used here: after using a new THREE.* name, rebuild it
 // with esbuild (--bundle --minify --format=esm) from a file that re-exports those names.
 // The ribbon knot sits at 0,0,0, the front of the bouquet faces +z, and flowers grow towards +y.
-import * as THREE from './vendor/three.min.js?v=4';
+import * as THREE from './vendor/three.min.js?v=5';
 
 const { sin, cos, abs, sqrt, min, max, PI } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -345,7 +345,7 @@ const WRAPS = {
   'Gold edge': {
     disc: { y: 1.68, z: 0.2, R: 1.12, tilt: 42, most: 0.56, rise: 0.15 }, floor: -1.46, view: { y: 0.82, h: 5.1, w: 4.4 }, bow: { y: -0.08, z: 0.27, size: 1 },
     build(add, m) {
-      const s = new Shape(), gold = new Shape(), net = new Shape();
+      const s = new Shape(), gold = new Shape();
       [[180, 40, 3.2, 0.06, 0], [138, 38, 3.12, 0.1, 0.02], [222, 38, 3.12, 0.1, 0.02], [100, 36, 2.8, 0.16, 0.035], [260, 36, 2.8, 0.16, 0.035],
         [64, 36, 2.3, 0.12, 0.05], [296, 36, 2.3, 0.12, 0.05], [30, 36, 1.8, 0.05, 0.065], [330, 36, 1.8, 0.05, 0.075], [0, 40, 1.3, 0.1, 0.095]]
         .forEach(([az, half, L, flare, out]) => {
@@ -355,14 +355,62 @@ const WRAPS = {
         });
       skirt(s, '#ffffff', { drop: 1.45, r1: 0.52 });
       skirt(gold, '#fff', { drop: 1.45, r1: 0.52, from: 0.965, grow: 0.007 });
-      net.grid(14, 200, '#fff', (q, v) => {
-        const u = lerp(0.4, 1, q), phi = v * 2 * PI, a = lean(phi) + rad(0.5) + 0.045 * u * sin(phi * 17) + 0.025 * u * sin(phi * 29), L = 2.1 - 0.62 * cos(phi) + 0.06 * sin(phi * 17);
-        return [(0.1 + u * L * sin(a)) * sin(phi), u * L * cos(a), (0.1 + u * L * sin(a)) * cos(phi), v * 12, u * 3.2];
-      });
-      add(s, m.paper); add(gold, m.gold); add(net, m.net, false);
+      add(s, m.paper); add(gold, m.gold);
     },
   },
 };
+
+/* ---------- fillers: what goes around the flowers ---------- */
+function netShape(cone) {
+  return new Shape().grid(14, 200, '#fff', (q, v) => {
+    const u = lerp(0.4, 1, q), phi = cone ? lerp(0.45, 1.55, v) * PI : v * 2 * PI, frill = sin(phi * 17), extra = sin(phi * 29);
+    if (cone) {
+      const y = u * (2.62 - 0.4 * cos(phi) + 0.05 * frill), r = 0.1 + y * 0.25 + 0.05 * u * frill + 0.03 * u * extra + 0.25 * smooth(0.75, 1, u) ** 2;
+      return [r * sin(phi), y, r * cos(phi), v * 8, u * 3.2];
+    }
+    const a = lean(phi) + rad(3) + 0.03 * u * frill + 0.015 * u * extra, L = 2.1 - 0.62 * cos(phi) + 0.06 * frill;
+    return [(0.1 + u * L * sin(a)) * sin(phi), u * L * cos(a), (0.1 + u * L * sin(a)) * cos(phi), v * 12, u * 3.2];
+  });
+}
+// Baby's breath: thin stems that fork again and again, each ending in a tiny ruffled blossom.
+function babysBreath({ y, z, R, tilt }, cone) {
+  const stems = new Shape(), blossoms = new Shape(), t = rad(tilt), add3 = (p, d, k) => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k];
+  const twig = (from, to, r0, r1) => {
+    const d = unit(sub(to, from)), a = unit(cross(d, abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), b = cross(d, a), bow = (rnd() - 0.5) * 0.12 * Math.hypot(...sub(to, from));
+    stems.grid(4, 3, '#8a9a62', (u, v) => {
+      const r = lerp(r0, r1, u), c = r * cos(-v * 2 * PI), s = r * sin(-v * 2 * PI), k = bow * sin(u * PI);
+      return [0, 1, 2].map(i => lerp(from[i], to[i], u) + a[i] * (c + k) + b[i] * s);
+    });
+  };
+  const blossom = (p, r) => {
+    const spin = rnd() * 6, petals = 5 + Math.floor(rnd() * 3), ax = unit([rnd() - 0.5, 1, rnd() - 0.2]), side = unit(cross(ax, [0.3, 0.1, 1])), up = cross(side, ax);
+    blossoms.grid(5, 12, '#fff', (u, v) => {
+      const a = u * PI, b = v * 2 * PI, k = r * (0.78 + 0.3 * abs(sin(b * petals / 2 + spin + u * 5)) * sin(a)), c = k * sin(a) * cos(b), s = k * sin(a) * sin(b), h = k * 0.8 * cos(a);
+      return [...[0, 1, 2].map(i => p[i] + side[i] * c + up[i] * s + ax[i] * h), v, u, lerp(0.72, 1, abs(sin(b * petals / 2 + spin + u * 5)))];
+    });
+  };
+  const branch = (from, dir, len, depth) => {
+    const tip = add3(from, dir, len);
+    twig(from, tip, 0.0028 + depth * 0.0016, 0.002 + depth * 0.0012);
+    if (!depth) return blossom(tip, 0.024 + rnd() * 0.024);
+    const forks = 3 + (rnd() < 0.5 ? 1 : 0);
+    for (let i = 0; i < forks; i++) {
+      const a = (i + rnd() * 0.6) / forks * 2 * PI, d = unit([dir[0] + 0.62 * cos(a), dir[1] + 0.35 * sin(a) + 0.12, dir[2] + 0.62 * sin(a)]);
+      branch(add3(from, dir, len * lerp(0.62, 1, rnd())), d, len * lerp(0.5, 0.85, rnd()), depth - 1);
+    }
+  };
+  // Sprigs fill the space behind and beside the flowers at different heights, with a few low ones in front.
+  const COUNT = 34;
+  for (let i = cone ? 5 : 0; i < COUNT; i++) { // a cone is closed at the front
+    const front = i < 5, a = front ? lerp(1.2, 1.8, i / 4) * PI : lerp(-0.12, 1.12, (i - 5) / (COUNT - 6)) * PI + (rnd() - 0.5) * 0.1;
+    const far = R * (front ? 0.8 : lerp(0.66, 0.98, (i * 0.618) % 1)), x = far * cos(a) * (cone ? 0.72 : 1), up = far * sin(a);
+    const head = [x, y + up * sin(t) - (front ? 0.1 : 0.14), z - up * cos(t)], root = [x * 0.1, 0.2, 0.03];
+    const dir = front ? unit([x * 0.4, 0.6, 0.6]) : unit([x * 0.6, cos(t) + 0.3, sin(t) * 0.3]);
+    twig(root, head, 0.009, 0.007);
+    branch(head, dir, R * (front ? 0.09 : 0.17) * wobble(0.2), 2);
+  }
+  return { stems, blossoms };
+}
 
 /* ---------- a florist's satin bow ---------- */
 function bowShape() {
@@ -428,7 +476,7 @@ function arrange(kinds, R, most) {
 /* ---------- the photo studio ---------- */
 // A picture is the average of many exposures, each with the lamps, lens and yarn fuzz moved slightly.
 // That gives soft shadows and dark creases, like a real photo. While the bouquet turns, only a few are taken.
-const EXPOSURES = 80;
+const EXPOSURES = 80, SKY = 1.9, STEADY_SKY = 1.15;
 
 export function createBouquet(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: false });
@@ -454,7 +502,7 @@ export function createBouquet(canvas) {
   const seeThrough = (material, body) => {
     material.onBeforeCompile = p => {
       p.uniforms.shot = shot;
-      p.fragmentShader = GRAIN + p.fragmentShader.replace('#include <alphatest_fragment>', `if (grain() > diffuseColor.a) discard;\ndiffuseColor.a = 1.0;`);
+      p.fragmentShader = GRAIN + p.fragmentShader.replace('#include <alphatest_fragment>', `if ((shot < 0.0 ? 0.5 : grain()) > diffuseColor.a) discard;\ndiffuseColor.a = 1.0;`);
     };
     material.customProgramCacheKey = () => 'see-through';
     return material;
@@ -484,7 +532,9 @@ export function createBouquet(canvas) {
     paper: seeThrough(new THREE.MeshStandardMaterial({ normalMap: crease, normalScale: weak(0.22), vertexColors, roughness: 0.5, opacity: 0.93, side })),
     tissue: seeThrough(new THREE.MeshStandardMaterial({ normalMap: crease, normalScale: weak(0.3), vertexColors, roughness: 0.55, opacity: 0.94, side })),
     gold: new THREE.MeshStandardMaterial({ color: '#d9a441', vertexColors, metalness: 0.75, roughness: 0.32, side }),
-    net: seeThrough(new THREE.MeshStandardMaterial({ map: netTexture(), vertexColors, roughness: 0.5, emissive: '#fff', emissiveIntensity: 0.12, side })),
+    stalks: new THREE.MeshStandardMaterial({ vertexColors, roughness: 0.8, side }),
+    petals: new THREE.MeshStandardMaterial({ vertexColors, roughness: 0.9, side }),
+    net: seeThrough(new THREE.MeshStandardMaterial({ map: netTexture(), vertexColors, roughness: 0.5, side })),
   };
   mats.pale = likeness(mats.tissue);
   // Opacity only reaches the shader unchanged on materials marked transparent; depth is still written.
@@ -511,7 +561,7 @@ export function createBouquet(canvas) {
       scene.add(l, l.target);
       return l;
     };
-    const key = lamp('#fff3e4', 2.1), sky = lamp('#fdf3f6', 1.9);
+    const key = lamp('#fff3e4', 2.1), sky = lamp('#fdf3f6', SKY);
     // Seamless backdrop: floor, a curve, then wall.
     const wall = new Shape().grid(40, 2, '#fff', (u, v) => {
       const d = u * 34 - 12, bend = clamp(d / (PI * 1.5)) * PI / 2;
@@ -524,7 +574,8 @@ export function createBouquet(canvas) {
     const satin = new THREE.MeshPhysicalMaterial({ vertexColors, roughness: 0.38, anisotropy: 0.75, anisotropyRotation: PI / 2, sheen: 0.4, sheenRoughness: 0.4, side });
     // Each stage has its own paper, so a small photo never recolours the big one.
     const papers = new Map([mats.kraft, mats.paper, mats.tissue, mats.pale].map(m => [m, likeness(m)]));
-    return { scene, pivot, key, sky, backdrop, satin, papers };
+    const fillers = { net: likeness(mats.net), petals: likeness(mats.petals) };
+    return { scene, pivot, key, sky, backdrop, satin, papers, fillers };
   }
   const main = stage(), small = stage();
   const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 80);
@@ -558,10 +609,20 @@ export function createBouquet(canvas) {
     w.build((shape, material, shadows) => g.add(mesh(shape.build(), material, shadows)), mats);
     return [name, g];
   }));
+  const fillerParts = new Map();
+  function fillerGeometry(wrap, filler) {
+    const id = wrap === 'Cone' ? 'Cone' + filler : filler === 'Net' ? filler : wrap + filler;
+    if (!fillerParts.has(id)) {
+      seed = 31;
+      const made = filler === 'Net' ? { net: netShape(wrap === 'Cone') } : babysBreath(WRAPS[wrap].disc, wrap === 'Cone');
+      fillerParts.set(id, Object.fromEntries(Object.entries(made).map(([name, shape]) => [name, shape.build()])));
+    }
+    return fillerParts.get(id);
+  }
   const bowGeometry = bowShape(), beltGeometry = beltShape();
   const empty = pivot => { pivot.traverse(o => { if (o.userData.own) o.geometry.dispose(); }); pivot.clear(); };
 
-  function fill({ pivot, satin, backdrop, papers }, { stems, wrap, wrapColour, ribbon }) {
+  function fill({ pivot, satin, backdrop, papers, fillers }, { stems, wrap, wrapColour, ribbon, filler, fillerColour }) {
     empty(pivot);
     const { disc, bow, floor, view } = WRAPS[wrap], up = new THREE.Vector3(0, 1, 0), t = rad(disc.tilt);
     const paper = wraps[wrap].clone(); // a clone, because the picture stage may use the same wrap
@@ -570,6 +631,13 @@ export function createBouquet(canvas) {
     papers.forEach((m, base) => { m.color.set(wrapColour); m.opacity = dark ? 1 : base.opacity; }); // black paper lets no light through
     papers.get(mats.pale).color.lerp(new THREE.Color('#fff'), dark ? 0.06 : 0.6);
     pivot.add(paper);
+    if (filler !== 'None') {
+      const parts = fillerGeometry(wrap, filler);
+      fillers.net.color.set(fillerColour);
+      fillers.petals.color.set(fillerColour);
+      if (parts.net) pivot.add(mesh(parts.net, fillers.net, false));
+      else pivot.add(mesh(parts.stems, mats.stalks), mesh(parts.blossoms, fillers.petals));
+    }
     backdrop.position.y = floor;
     satin.color.set(ribbon);
     const b = mesh(bowGeometry, satin), belt = mesh(beltGeometry, satin);
@@ -606,7 +674,7 @@ export function createBouquet(canvas) {
   const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), sheetOfFilm = new THREE.PlaneGeometry(2, 2);
   const filmVertex = 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
   const adder = new THREE.ShaderMaterial({
-    uniforms: { film: { value: null } }, vertexShader: filmVertex, fragmentShader: 'uniform sampler2D film; varying vec2 at; void main() { gl_FragColor = vec4(min(texture2D(film, at).rgb, vec3(6.0)), 1.0); }',
+    uniforms: { film: { value: null }, weight: { value: 1 } }, vertexShader: filmVertex, fragmentShader: 'uniform sampler2D film; uniform float weight; varying vec2 at; void main() { gl_FragColor = vec4(min(texture2D(film, at).rgb, vec3(6.0)) * weight, 1.0); }',
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, depthWrite: false, transparent: true,
   });
   const print = new THREE.ShaderMaterial({
@@ -623,36 +691,38 @@ export function createBouquet(canvas) {
   quad.frustumCulled = false;
   quadScene.add(quad);
   const film = () => ({
-    one: new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }),
-    sum: new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }), count: 0,
+    one: new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }),
+    sum: new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }), count: 0, shots: 0,
   });
   const mainFilm = film(), smallFilm = film();
 
   const hemi = new THREE.Vector3(), tip = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-0.1, 0.86, 0.5).normalize());
-  let quick = false, turns = false;
-  function expose(set, f, w, h, aimCamera) {
+  // steady: lamps, grain and fibres stay put, so nothing flickers while the bouquet turns.
+  function expose(set, f, w, h, aimCamera, weight = 1, steady = false, refresh = true) {
     if (f.one.width !== w || f.one.height !== h) { f.one.setSize(w, h); f.sum.setSize(w, h); f.count = 0; }
-    const i = ++f.count, H = b => halton(i, b);
-    const a = H(3) * 2 * PI, d = sqrt(H(2)) * 1.9;
+    if (!f.count) f.shots = 0;
+    const first = !f.count, i = ++f.shots, H = b => halton(i, b);
+    f.count += weight;
+    const a = H(3) * 2 * PI, d = steady ? 0 : sqrt(H(2)) * 1.9;
     set.key.position.set(-5 + d * cos(a), 8 + d * sin(a) * 0.6, 6.5 + d * sin(a));
     const y = H(5), ring = sqrt(1 - y * y), b = H(7) * 2 * PI;
-    hemi.set(ring * cos(b), y, ring * sin(b)).applyQuaternion(tip);
+    if (steady) hemi.set(0.5, 0.75, 0.6).normalize(); else hemi.set(ring * cos(b), y, ring * sin(b)).applyQuaternion(tip);
     set.sky.position.copy(hemi).multiplyScalar(11).add(set.sky.target.position);
-    shot.value = i % 64;
+    set.sky.intensity = steady ? STEADY_SKY : SKY;
+    shot.value = steady ? -1 : i % 64;
     fuzz.value = H(11);
+    fluff.visible = !steady; // loose fibres are too fine to see in motion
     aimCamera();
-    // One exposure per frame means the lamps stand still, so refresh their shadows in turns.
-    const both = !quick || !set.key.shadow.map;
-    set.key.shadow.needsUpdate = both || (turns = !turns);
-    set.sky.shadow.needsUpdate = both || !turns;
+    set.key.shadow.needsUpdate = set.sky.shadow.needsUpdate = refresh;
     camera.setViewOffset(w, h, H(13) - 0.5, H(17) - 0.5, w, h);
     renderer.setRenderTarget(f.one);
     renderer.render(set.scene, camera);
     camera.clearViewOffset();
     quad.material = adder;
     adder.uniforms.film.value = f.one.texture;
+    adder.uniforms.weight.value = weight;
     renderer.setRenderTarget(f.sum);
-    if (i === 1) renderer.clear();
+    if (first) renderer.clear();
     renderer.autoClear = false;
     renderer.render(quadScene, flat);
     renderer.autoClear = true;
@@ -690,12 +760,13 @@ export function createBouquet(canvas) {
     if (now - last < 200) pace = clamp(pace + (now - last > 30 ? -1 : now - last < 19 ? 0.25 : 0), 1, 8);
     last = now;
     if (moving) { turn += (turnTo - turn) * 0.16; tilt += (tiltTo - tilt) * 0.16; mainFilm.count = 0; } else { turn = turnTo; tilt = tiltTo; }
-    quick = moving && pace < 2;
-    fluff.visible = !moving; // loose fibres are too fine to see in motion
     if (fit() && mainFilm.count < EXPOSURES) {
       main.pivot.rotation.y = turn;
       const w = canvas.width, h = canvas.height;
-      for (let k = 0; k < Math.floor(pace); k++) expose(main, mainFilm, w, h, () => aim(view, w / h, tilt));
+      const shots = Math.floor(pace), look = () => aim(view, w / h, tilt);
+      // A new picture starts with a steady shot that counts for ten, and the finer ones melt into it.
+      if (!mainFilm.count) { const n = min(3, shots); for (let k = 0; k < n; k++) expose(main, mainFilm, w, h, look, 10 / n, true, !k); }
+      else for (let k = 0; k < shots; k++) expose(main, mainFilm, w, h, look);
       develop(mainFilm);
     } else if (jobs.length) picture(jobs[0]);
     if (moving || mainFilm.count < EXPOSURES && canvas.clientWidth || jobs.length) frame = requestAnimationFrame(step);
@@ -712,11 +783,12 @@ export function createBouquet(canvas) {
     for (let k = 0; k < Math.floor(pace) * 2; k++) expose(small, smallFilm, w, h, job.view);
     if (smallFilm.count < 56) return;
     jobs.shift();
+    const taken = mainFilm.count;
     renderer.setSize(w, h, false);
     develop(smallFilm);
     job.target.getContext('2d').drawImage(canvas, 0, 0);
     fit();
-    if (mainFilm.sum.width === canvas.width && mainFilm.sum.height === canvas.height) { mainFilm.count = EXPOSURES; develop(mainFilm); }
+    if (mainFilm.sum.width === canvas.width && mainFilm.sum.height === canvas.height) { mainFilm.count = taken; develop(mainFilm); }
   }
   function queue(target, prepare) {
     const old = jobs.findIndex(j => j.target === target);
@@ -766,8 +838,12 @@ export function createBouquet(canvas) {
         };
       });
     },
-    pictureWrap(target, design) {
-      queue(target, () => { const v = fill(small, design); return () => aim(v, target.width / target.height, 0.2); });
+    // close: look at the flowers only, to show what is around them.
+    pictureWrap(target, design, close) {
+      queue(target, () => {
+        const v = fill(small, design), { disc } = WRAPS[design.wrap];
+        return () => aim(close ? { y: disc.y + 0.12, h: 2.7, w: 2.9 } : v, target.width / target.height, 0.2);
+      });
     },
   };
 }
