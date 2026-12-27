@@ -66,10 +66,11 @@ button { cursor: pointer; }
 
 .build { display: grid; grid-template-columns: 1fr 1.1fr; gap: 64px; align-items: start; }
 .preview { position: sticky; top: 110px; text-align: center; }
-.preview svg { width: 100%; max-height: 62vh; }
-.preview p { min-height: 3.2em; margin-top: 12px; }
-.pt { stroke: rgb(70 59 52 / .45); stroke-width: 1.3; stroke-dasharray: 4 2; }
-.ln { fill: none; stroke: rgb(70 59 52 / .6); stroke-width: 2; }
+#bouquet { display: block; width: 100%; height: min(660px, 68vh); cursor: grab; touch-action: pan-y; user-select: none; }
+#bouquet:active { cursor: grabbing; }
+.flat #bouquet, .flat #flowers canvas, .flat #wraps canvas { display: none; }
+#turn { font-weight: 600; }
+#stems { min-height: 3.2em; }
 fieldset { border: 0; padding: 0; margin-top: 28px; }
 legend, .field { font-weight: 700; }
 legend { padding: 0; margin-bottom: 10px; }
@@ -82,7 +83,14 @@ legend { padding: 0; margin-bottom: 10px; }
 #flowers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
 #flowers button { border: 0; border-radius: 14px; background: #fff; padding: 10px 6px; font-weight: 600; }
 #flowers button:disabled { opacity: .45; cursor: default; }
-#flowers svg { height: 72px; margin: 0 auto 4px; }
+#flowers canvas { display: block; width: 100px; max-width: 100%; margin: 0 auto 2px; }
+#wraps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+#wraps label { position: relative; cursor: pointer; }
+#wraps input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.pic { display: block; height: 100%; padding: 8px 6px 10px; border-radius: 14px; background: #fff; text-align: center; font-weight: 600; line-height: 1.2; }
+.pic canvas { display: block; width: 120px; max-width: 100%; margin: 0 auto 6px; }
+#wraps input:checked + .pic { box-shadow: 0 0 0 3px var(--cocoa); }
+#wraps input:focus-visible + .pic { outline: 3px solid var(--cocoa); outline-offset: 5px; }
 .field { display: block; margin-top: 24px; }
 .field select, .field textarea { display: block; width: 100%; margin-top: 8px; padding: 12px; border: 2px solid var(--cocoa); border-radius: 10px; background: #fff; font-weight: 400; }
 #add-custom { margin-top: 28px; }
@@ -132,10 +140,10 @@ footer :focus-visible { outline-color: #fff; }
   .hero { padding: 28px 20px 60px; }
   .hero-pic img { height: 360px; }
   .build { gap: 24px; }
-  .preview { top: 72px; z-index: 3; background: var(--blush); padding: 8px 0; }
-  .preview svg { height: 200px; }
-  .preview p { min-height: 0; margin-top: 4px; font-size: 1rem; line-height: 1.3; }
-  #builder { scroll-margin-top: 330px; }
+  .preview { top: 72px; z-index: 3; margin: 0 -20px; background: var(--blush); padding: 8px 20px; }
+  #bouquet { height: 38vh; }
+  .preview p { min-height: 0; margin-top: 2px; font-size: 1rem; line-height: 1.3; }
+  #builder { scroll-margin-top: calc(38vh + 130px); }
   #cats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 26px -20px 34px; padding: 6px 20px; }
   #grid { grid-template-columns: 1fr 1fr; gap: 28px 14px; }
   .buy { flex-wrap: wrap; gap: 6px; }

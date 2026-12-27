@@ -85,20 +85,12 @@ $('#cats').append(...CATEGORIES.map(c => {
 /* ---------- bouquet builder ---------- */
 const MAX_STEMS = 12;
 const YARN = { Red: '#c4202f', Pink: '#f48fbf', White: '#fff7ee', Yellow: '#f7b917', Orange: '#f08038', Blue: '#5aa9de', Mint: '#7ccfc2', Purple: '#8b5bb5' };
-const WRAPS = { Pink: '#ffc4e2', Cream: '#f3e6cf', Black: '#3a3532', Yellow: '#fbd77a', Red: '#d9475a', Mint: '#aee3da' };
-const ring = (n, rx, ry, d, c, turn = 0) => Array.from({ length: n }, (_, i) =>
-  `<ellipse cx="0" cy="${-d}" rx="${rx}" ry="${ry}" fill="${c}" class="pt" transform="rotate(${i * 360 / n + turn})"/>`).join('');
-const FLOWERS = {
-  Rose: c => ring(7, 13, 12, 15, c) + ring(5, 10, 9, 8, c, 20) + `<path d="M-6 1a6 6 0 1 1 7 6a9 9 0 0 1-11-8" class="ln"/>`,
-  Sunflower: c => ring(14, 6, 13, 22, c) + `<circle r="14" fill="#5b3422" class="pt"/><circle r="8" class="ln" stroke-dasharray="3 3"/>`,
-  Tulip: c => `<g transform="translate(0 -4)"><ellipse cx="-9" rx="10" ry="19" fill="${c}" class="pt" transform="rotate(-10)"/><ellipse cx="9" rx="10" ry="19" fill="${c}" class="pt" transform="rotate(10)"/><ellipse cy="3" rx="11" ry="18" fill="${c}" class="pt"/></g>`,
-  Lily: c => ring(6, 7, 17, 17, c) + `<circle r="5" fill="#f7b917" class="pt"/>`,
-  Daisy: c => ring(8, 7, 10, 14, c) + `<circle r="8" fill="#f7b917" class="pt"/>`,
-  Carnation: c => ring(12, 7, 9, 19, c) + ring(9, 7, 8, 11, c, 15) + ring(5, 5, 6, 5, c),
-};
-const SPOTS = [[200, 170], [150, 185], [250, 185], [175, 125], [225, 125], [110, 150], [290, 150], [130, 100], [270, 100], [200, 80], [85, 105], [315, 105]];
-let stems = [['Sunflower', 'Yellow'], ['Rose', 'Pink'], ['Tulip', 'Purple']];
-let yarn = 'Pink', wrap = 'Cream';
+const RIBBONS = { Red: '#c8102e', Yellow: '#ffcf1f' };
+const FLOWERS = ['Rose', 'Sunflower', 'Tulip', 'Lily', 'Daisy', 'Carnation'];
+const WRAPS = ['Kraft', 'Blush', 'White and gold']; // the same names as WRAPS in bouquet.js
+let stems = [['Rose', 'Pink'], ['Daisy', 'White'], ['Tulip', 'Blue'], ['Lily', 'White'], ['Sunflower', 'Yellow'], ['Rose', 'Red'], ['Carnation', 'Pink']];
+let yarn = 'Pink', wrap = 'White and gold', ribbon = 'Red';
+let stage = null; // the 3D view, once bouquet.js has loaded
 
 function describeStems() {
   const tally = {};
@@ -107,22 +99,14 @@ function describeStems() {
 }
 
 function renderBouquet() {
-  const w = WRAPS[wrap];
-  const at = stems.map((s, i) => [s, SPOTS[i]]).reverse();
-  $('#bouquet').innerHTML =
-    `<path d="M70 150 L45 60 L130 45 L200 20 L270 45 L355 60 L330 150 L215 400 L185 400Z" fill="${w}" class="pt"/>` +
-    at.map(([, [x, y]]) => `<path d="M${x} ${y} Q${(x + 200) / 2} 270 200 370" stroke="#6d9a4b" stroke-width="5" fill="none"/>`).join('') +
-    at.map(([[f, c], [x, y]]) => `<g transform="translate(${x} ${y}) scale(1.35)">${FLOWERS[f](YARN[c])}</g>`).join('') +
-    `<path d="M55 165 Q130 215 200 300 Q270 215 345 165 L225 385 L240 475 L160 475 L175 385Z" fill="${w}" class="pt"/>` +
-    `<path d="M200 385c-20-28-58-22-52 0s36 16 52 0c16 16 46 22 52 0s-32-28-52 0l-22 50m22-50l22 50" fill="#e86fae" class="pt"/>`;
-  $('#bouquet').setAttribute('aria-label', stems.length ? `Bouquet preview: ${describeStems()}, ${wrap.toLowerCase()} wrap` : 'Empty bouquet');
+  const look = `${wrap.toLowerCase()} wrap, ${ribbon.toLowerCase()} ribbon`;
+  $('#bouquet').setAttribute('aria-label', `3D bouquet, turn it with the arrow keys: ${stems.length ? describeStems() : 'no flowers'}, ${look}`);
   $('#stems').textContent = stems.length ? describeStems() : 'No flowers yet. Pick a colour, then tap a flower.';
   $('#undo').disabled = $('#add-custom').disabled = !stems.length;
-  document.querySelectorAll('#flowers button').forEach(b => {
-    b.disabled = stems.length >= MAX_STEMS;
-    b.querySelector('g').innerHTML = FLOWERS[b.dataset.f](YARN[yarn]);
-  });
+  document.querySelectorAll('#flowers button').forEach(b => { b.disabled = stems.length >= MAX_STEMS; });
+  stage?.show({ stems: stems.map(([f, c]) => [f, YARN[c]]), wrap, ribbon: RIBBONS[ribbon] });
 }
+const pictureFlowers = () => document.querySelectorAll('#flowers canvas').forEach((c, i) => stage?.pictureFlower(c, FLOWERS[i], YARN[yarn]));
 
 function swatches(box, colours, name, current, pick) {
   $(box).append(...Object.entries(colours).map(([label, hex]) => {
@@ -132,24 +116,42 @@ function swatches(box, colours, name, current, pick) {
       dot, el('span', { className: 'sr', textContent: label }));
   }));
 }
-swatches('#yarns', YARN, 'yarn', yarn, v => { yarn = v; });
-swatches('#wraps', WRAPS, 'wrap', wrap, v => { wrap = v; });
+swatches('#yarns', YARN, 'yarn', yarn, v => { yarn = v; pictureFlowers(); });
+swatches('#ribbons', RIBBONS, 'ribbon', ribbon, v => { ribbon = v; });
+$('#wraps').append(...WRAPS.map(w => el('label', {},
+  el('input', { type: 'radio', name: 'wrap', value: w, checked: w === wrap, onchange: () => { wrap = w; renderBouquet(); } }),
+  el('span', { className: 'pic' }, el('canvas', { width: 240, height: 300 }), w))));
 
-$('#flowers').append(...Object.keys(FLOWERS).map(f => {
-  const b = el('button', { type: 'button', onclick: () => { stems.push([f, yarn]); renderBouquet(); } });
-  b.dataset.f = f;
-  b.innerHTML = `<svg viewBox="-40 -40 80 80" aria-hidden="true"><g></g></svg>${f}`;
-  return b;
-}));
+$('#flowers').append(...FLOWERS.map(f =>
+  el('button', { type: 'button', onclick: () => { stems.push([f, yarn]); renderBouquet(); } }, el('canvas', { width: 200, height: 200 }), f)));
 $('#undo').onclick = () => { stems.pop(); renderBouquet(); };
 $('#builder').onsubmit = e => {
   e.preventDefault();
   const note = $('#note').value.trim();
   addToBasket({
     id: 'custom-' + Date.now(), name: 'Custom bouquet', price: null,
-    details: [`Flowers: ${describeStems()}`, `Wrap: ${wrap.toLowerCase()}`, `Budget: ${$('#budget').value}`, note && `Card: "${note}"`].filter(Boolean).join('\n'),
+    details: [`Flowers: ${describeStems()}`, `Wrap: ${wrap.toLowerCase()}`, `Ribbon: ${ribbon.toLowerCase()}`, `Budget: ${$('#budget').value}`, note && `Card: "${note}"`].filter(Boolean).join('\n'),
   });
 };
+
+// The 3D view is heavy, so fetch it only when the visitor gets near this section.
+new IntersectionObserver(async ([seen], watch) => {
+  if (!seen.isIntersecting) return;
+  watch.disconnect();
+  try {
+    stage = (await import('./bouquet.js')).createBouquet($('#bouquet'));
+    renderBouquet();
+    pictureFlowers();
+    const sample = [['Rose', YARN.Pink], ['Daisy', YARN.White], ['Rose', YARN.Red], ['Daisy', YARN.White], ['Rose', YARN.Pink]];
+    document.querySelectorAll('#wraps canvas').forEach((c, i) => stage.pictureWrap(c, { stems: sample, wrap: WRAPS[i], ribbon: RIBBONS.Red }));
+    renderBouquet();
+  } catch (err) {
+    console.error(err);
+    stage = null;
+    $('#build').classList.add('flat');
+    $('#turn').textContent = 'The 3D preview cannot run on this device. You can still choose everything and order.';
+  }
+}, { rootMargin: '700px' }).observe($('#build'));
 
 showCategory('all');
 renderBouquet();

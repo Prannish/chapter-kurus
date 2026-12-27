@@ -52,7 +52,8 @@
   <section class="pink" id="build">
     <div class="wrap build">
       <div class="preview">
-        <svg id="bouquet" viewBox="20 0 360 490" role="img"></svg>
+        <canvas id="bouquet" role="img" tabindex="0"></canvas>
+        <p id="turn">Drag the bouquet to turn it</p>
         <p id="stems" aria-live="polite"></p>
       </div>
       <form id="builder">
@@ -61,7 +62,8 @@
         <fieldset><legend>Yarn colour</legend><div id="yarns" class="dots"></div></fieldset>
         <fieldset><legend>Tap a flower to add it</legend><div id="flowers"></div>
           <button type="button" class="btn line small" id="undo">Remove last flower</button></fieldset>
-        <fieldset><legend>Wrapping</legend><div id="wraps" class="dots"></div></fieldset>
+        <fieldset><legend>Wrapping</legend><div id="wraps"></div></fieldset>
+        <fieldset><legend>Ribbon colour</legend><div id="ribbons" class="dots"></div></fieldset>
         <label class="field">Budget
           <select id="budget"><option>Under Rs. 500</option><option selected>Rs. 500 to 1,000</option><option>Rs. 1,000 to 2,000</option><option>Over Rs. 2,000</option><option>Not sure yet</option></select>
         </label>
