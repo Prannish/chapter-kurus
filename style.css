@@ -92,8 +92,14 @@ legend { padding: 0; margin-bottom: 10px; }
 #wraps input:checked + .pic { box-shadow: 0 0 0 3px var(--cocoa); }
 #wraps input:focus-visible + .pic { outline: 3px solid var(--cocoa); outline-offset: 5px; }
 .field { display: block; margin-top: 24px; }
-.field select, .field textarea { display: block; width: 100%; margin-top: 8px; padding: 12px; border: 2px solid var(--cocoa); border-radius: 10px; background: #fff; font-weight: 400; }
-#add-custom { margin-top: 28px; }
+.field textarea { display: block; width: 100%; margin-top: 8px; padding: 12px; border: 2px solid var(--cocoa); border-radius: 10px; background: #fff; font-weight: 400; }
+#flowers small, .pic small { display: block; font-weight: 400; font-size: 1rem; }
+.bill { margin-top: 28px; padding: 18px 20px; border-radius: 14px; background: #fff; }
+.bill li { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; }
+.bill li span:first-child::first-letter { text-transform: uppercase; }
+.bill li span:last-child { flex: none; }
+.bill .sum { margin: 10px 0 4px; padding-top: 10px; border-top: 2px dashed var(--yarn); font-size: 1.4rem; }
+#add-custom { margin-top: 20px; }
 
 .how ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; margin-top: 36px; counter-reset: s; }
 .how li { counter-increment: s; }

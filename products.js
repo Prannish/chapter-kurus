@@ -11,6 +11,14 @@ const CATEGORIES = [
   { id: 'little', name: 'Little things', img: 'bookmark' },
 ];
 
+// Prices for the bouquet designer, in rupees. Change a number here and the total follows.
+// Rose, lily and carnation come from Instagram posts. A bouquet of two flowers was posted at 450, so plain wrapping with a ribbon is 50.
+// ESTIMATES, please check: Sunflower, Tulip, Daisy and Gold edge.
+const BOUQUET_PRICES = {
+  flowers: { Rose: 200, Sunflower: 200, Tulip: 150, Lily: 220, Daisy: 120, Carnation: 200 },
+  wraps: { Cone: 50, Layered: 50, 'Gold edge': 100 }, // the ribbon is included
+};
+
 const PRODUCTS = [
   { id: 'twin-sunflower-pot', cat: 'pots', name: 'Twin sunflower pot', price: 350, img: '25' },
   { id: 'rose-carnation', cat: 'bouquets', name: 'Pink carnation and white rose bouquet', price: 450, img: '34' },

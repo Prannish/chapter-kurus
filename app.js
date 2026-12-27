@@ -87,25 +87,32 @@ const MAX_STEMS = 12;
 const YARN = { Red: '#c4202f', Pink: '#f48fbf', White: '#fff7ee', Yellow: '#f7b917', Orange: '#f08038', Blue: '#5aa9de', Mint: '#7ccfc2', Purple: '#8b5bb5' };
 const RIBBONS = { Red: '#c8102e', Yellow: '#ffcf1f' };
 const FLOWERS = ['Rose', 'Sunflower', 'Tulip', 'Lily', 'Daisy', 'Carnation'];
-const WRAPS = ['Kraft', 'Blush', 'White and gold']; // the same names as WRAPS in bouquet.js
+const WRAPS = { Cone: 'Brown', Layered: 'Pink', 'Gold edge': 'White' }; // the same names as WRAPS in bouquet.js, with the usual colour
+const PAPERS = { White: '#ffffff', Cream: '#f3e2c2', Brown: '#cb9867', Pink: '#f3b3c0', Red: '#c5283c', Yellow: '#f6c65b', Mint: '#9fdcd2', Black: '#2b2725' };
 let stems = [['Rose', 'Pink'], ['Daisy', 'White'], ['Tulip', 'Blue'], ['Lily', 'White'], ['Sunflower', 'Yellow'], ['Rose', 'Red'], ['Carnation', 'Pink']];
-let yarn = 'Pink', wrap = 'White and gold', ribbon = 'Red';
+let yarn = 'Pink', wrap = 'Gold edge', wrapColour = 'White', ribbon = 'Red';
+let colourPicked = false; // until the visitor picks a paper colour, each style shows its usual one
 let stage = null; // the 3D view, once bouquet.js has loaded
 
-function describeStems() {
-  const tally = {};
-  stems.forEach(([f, c]) => { const k = `${c.toLowerCase()} ${f.toLowerCase()}`; tally[k] = (tally[k] || 0) + 1; });
-  return Object.entries(tally).map(([k, n]) => `${n} ${k}`).join(', ');
-}
+const bouquetPrice = () => bouquetRows(stems, wrap, wrapColour, BOUQUET_PRICES);
+const describeStems = () => bouquetPrice().filter(r => r.qty).map(r => `${r.qty} ${r.name}`).join(', ');
 
 function renderBouquet() {
-  const look = `${wrap.toLowerCase()} wrap, ${ribbon.toLowerCase()} ribbon`;
+  const look = `${wrapColour.toLowerCase()} ${wrap.toLowerCase()} wrapping, ${ribbon.toLowerCase()} ribbon`;
   $('#bouquet').setAttribute('aria-label', `3D bouquet, turn it with the arrow keys: ${stems.length ? describeStems() : 'no flowers'}, ${look}`);
   $('#stems').textContent = stems.length ? describeStems() : 'No flowers yet. Pick a colour, then tap a flower.';
   $('#undo').disabled = $('#add-custom').disabled = !stems.length;
   document.querySelectorAll('#flowers button').forEach(b => { b.disabled = stems.length >= MAX_STEMS; });
-  stage?.show({ stems: stems.map(([f, c]) => [f, YARN[c]]), wrap, ribbon: RIBBONS[ribbon] });
+  stage?.show({ stems: stems.map(([f, c]) => [f, YARN[c]]), wrap, wrapColour: PAPERS[wrapColour], ribbon: RIBBONS[ribbon] });
+  const rows = bouquetPrice(), total = rows.reduce((sum, r) => sum + r.price, 0);
+  $('#bill').replaceChildren(...rows.map(r => el('li', {}, el('span', { textContent: (r.qty ? r.qty + ' ' : '') + r.name }), el('span', { textContent: priceText(r.price) }))));
+  $('#bill-total').textContent = priceText(stems.length ? total : 0);
 }
+const SAMPLE = [['Rose', YARN.Pink], ['Daisy', YARN.White], ['Rose', YARN.Red], ['Daisy', YARN.White], ['Rose', YARN.Pink]];
+const pictureWraps = () => document.querySelectorAll('#wraps canvas').forEach((c, i) => {
+  const [style, usual] = Object.entries(WRAPS)[i];
+  stage?.pictureWrap(c, { stems: SAMPLE, wrap: style, wrapColour: PAPERS[colourPicked ? wrapColour : usual], ribbon: RIBBONS.Red });
+});
 const pictureFlowers = () => document.querySelectorAll('#flowers canvas').forEach((c, i) => stage?.pictureFlower(c, FLOWERS[i], YARN[yarn]));
 
 function swatches(box, colours, name, current, pick) {
@@ -118,19 +125,29 @@ function swatches(box, colours, name, current, pick) {
 }
 swatches('#yarns', YARN, 'yarn', yarn, v => { yarn = v; pictureFlowers(); });
 swatches('#ribbons', RIBBONS, 'ribbon', ribbon, v => { ribbon = v; });
-$('#wraps').append(...WRAPS.map(w => el('label', {},
-  el('input', { type: 'radio', name: 'wrap', value: w, checked: w === wrap, onchange: () => { wrap = w; renderBouquet(); } }),
-  el('span', { className: 'pic' }, el('canvas', { width: 380, height: 440 }), w))));
+swatches('#papers', PAPERS, 'paper', wrapColour, v => { wrapColour = v; colourPicked = true; pictureWraps(); });
+function pickWrap(w) {
+  wrap = w;
+  if (!colourPicked) {
+    wrapColour = WRAPS[w];
+    document.querySelector(`#papers input[value="${wrapColour}"]`).checked = true;
+  }
+  renderBouquet();
+}
+const withPrice = (name, price) => [name, el('small', { textContent: priceText(price) })];
+$('#wraps').append(...Object.keys(WRAPS).map(w => el('label', {},
+  el('input', { type: 'radio', name: 'wrap', value: w, checked: w === wrap, onchange: () => pickWrap(w) }),
+  el('span', { className: 'pic' }, el('canvas', { width: 380, height: 440 }), ...withPrice(w, BOUQUET_PRICES.wraps[w])))));
 
 $('#flowers').append(...FLOWERS.map(f =>
-  el('button', { type: 'button', onclick: () => { stems.push([f, yarn]); renderBouquet(); } }, el('canvas', { width: 380, height: 360 }), f)));
+  el('button', { type: 'button', onclick: () => { stems.push([f, yarn]); renderBouquet(); } }, el('canvas', { width: 380, height: 360 }), ...withPrice(f, BOUQUET_PRICES.flowers[f]))));
 $('#undo').onclick = () => { stems.pop(); renderBouquet(); };
 $('#builder').onsubmit = e => {
   e.preventDefault();
   const note = $('#note').value.trim();
   addToBasket({
-    id: 'custom-' + Date.now(), name: 'Custom bouquet', price: null,
-    details: [`Flowers: ${describeStems()}`, `Wrap: ${wrap.toLowerCase()}`, `Ribbon: ${ribbon.toLowerCase()}`, `Budget: ${$('#budget').value}`, note && `Card: "${note}"`].filter(Boolean).join('\n'),
+    id: 'custom-' + Date.now(), name: 'Custom bouquet', price: bouquetPrice().reduce((sum, r) => sum + r.price, 0),
+    details: [`Flowers: ${describeStems()}`, `Wrap: ${wrap.toLowerCase()}, ${wrapColour.toLowerCase()}`, `Ribbon: ${ribbon.toLowerCase()}`, note && `Card: "${note}"`].filter(Boolean).join('\n'),
   });
 };
 
@@ -139,12 +156,10 @@ new IntersectionObserver(async ([seen], watch) => {
   if (!seen.isIntersecting) return;
   watch.disconnect();
   try {
-    stage = (await import('./bouquet.js?v=2')).createBouquet($('#bouquet'));
+    stage = (await import('./bouquet.js?v=3')).createBouquet($('#bouquet'));
     renderBouquet();
     pictureFlowers();
-    const sample = [['Rose', YARN.Pink], ['Daisy', YARN.White], ['Rose', YARN.Red], ['Daisy', YARN.White], ['Rose', YARN.Pink]];
-    document.querySelectorAll('#wraps canvas').forEach((c, i) => stage.pictureWrap(c, { stems: sample, wrap: WRAPS[i], ribbon: RIBBONS.Red }));
-    renderBouquet();
+    pictureWraps();
   } catch (err) {
     console.error(err);
     stage = null;

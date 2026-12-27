@@ -83,7 +83,7 @@ function kraftTexture() {
   const cloud = noise(7), grain = noise(64);
   return canvasTexture(256, (x, y) => {
     const n = 0.86 + 0.1 * cloud(x / 256, y / 256) + 0.09 * grain(x / 256, y / 256) + 0.05 * rnd() - (rnd() < 0.012 ? 0.14 : 0);
-    return [203 * n, 152 * n, 103 * n, 255];
+    return [250 * n, 250 * n, 250 * n, 255];
   }, true);
 }
 const netTexture = () => {
@@ -252,7 +252,7 @@ function skirt(shape, colour, { drop, r1, from = 0, grow = 0 }) {
 }
 
 const WRAPS = {
-  Kraft: {
+  Cone: {
     disc: { y: 2.34, z: 0.1, R: 0.78, tilt: 52, most: 0.34, rise: 0.2 }, floor: -0.86, view: { y: 1.16, h: 4.9, w: 2.9 }, bow: { y: 0, z: 0.2, size: 0.62 },
     build(add, m) {
       const s = new Shape(), dent = noise(8);
@@ -268,18 +268,18 @@ const WRAPS = {
       add(s, m.kraft);
     },
   },
-  Blush: {
+  Layered: {
     disc: { y: 1.6, z: 0.24, R: 1.18, tilt: 42, most: 0.56, rise: 0.16 }, floor: -1.36, view: { y: 0.86, h: 5.1, w: 4.9 }, bow: { y: -0.08, z: 0.27, size: 0.95 },
     build(add, m) {
-      const s = new Shape(), pink = '#f3b3c0', pale = '#fbe3e4';
-      [[205, 48, 3.2, pink, 0.05, 0], [150, 50, 3.05, pale, 0.08, 0.02], [252, 46, 2.95, pale, 0.12, 0.03], [172, 34, 2.75, pale, -0.03, -0.02], [102, 48, 2.7, pink, 0.2, 0.03], [290, 44, 2.6, pink, 0.2, 0.04],
-        [232, 34, 2.5, pink, 0, 0], [62, 44, 2.2, pale, 0.2, 0.05], [318, 46, 2.1, pale, 0.2, 0.06], [18, 42, 1.75, pink, 0.1, 0.07], [345, 40, 1.4, pale, 0.12, 0.09]]
-        .forEach(([az, half, L, c, flare, out]) => sheet(s, c, { az, half, L, flare, out, drop: 0.26, curl: 0.2 }));
-      skirt(s, pale, { drop: 1.35, r1: 0.5 });
-      add(s, m.tissue);
+      const deep = new Shape(), pale = new Shape(); // two tones of the chosen colour
+      [[205, 48, 3.2, deep, 0.05, 0], [150, 50, 3.05, pale, 0.08, 0.02], [252, 46, 2.95, pale, 0.12, 0.03], [172, 34, 2.75, pale, -0.03, -0.02], [102, 48, 2.7, deep, 0.2, 0.03], [290, 44, 2.6, deep, 0.2, 0.04],
+        [232, 34, 2.5, deep, 0, 0], [62, 44, 2.2, pale, 0.2, 0.05], [318, 46, 2.1, pale, 0.2, 0.06], [18, 42, 1.75, deep, 0.1, 0.07], [345, 40, 1.4, pale, 0.12, 0.09]]
+        .forEach(([az, half, L, s, flare, out]) => sheet(s, '#fff', { az, half, L, flare, out, drop: 0.26, curl: 0.2 }));
+      skirt(pale, '#fff', { drop: 1.35, r1: 0.5 });
+      add(deep, m.tissue); add(pale, m.pale);
     },
   },
-  'White and gold': {
+  'Gold edge': {
     disc: { y: 1.68, z: 0.2, R: 1.12, tilt: 42, most: 0.56, rise: 0.15 }, floor: -1.46, view: { y: 0.82, h: 5.1, w: 4.4 }, bow: { y: -0.08, z: 0.27, size: 1 },
     build(add, m) {
       const s = new Shape(), gold = new Shape(), net = new Shape();
@@ -396,6 +396,8 @@ export function createBouquet(canvas) {
     material.customProgramCacheKey = () => 'see-through';
     return material;
   };
+  // clone() leaves out shader changes, so carry them over.
+  const likeness = m => Object.assign(m.clone(), { onBeforeCompile: m.onBeforeCompile, customProgramCacheKey: m.customProgramCacheKey });
   const crease = creaseTexture(), weak = k => new THREE.Vector2(k, k);
   const yarnMaps = yarnTextures(), fibres = fibreTexture();
   const yarn = new THREE.MeshStandardMaterial({ ...yarnMaps, vertexColors, roughness: 1, side, normalScale: weak(0.9) });
@@ -414,8 +416,9 @@ export function createBouquet(canvas) {
     gold: new THREE.MeshStandardMaterial({ color: '#d9a441', vertexColors, metalness: 0.75, roughness: 0.32, side }),
     net: seeThrough(new THREE.MeshStandardMaterial({ map: netTexture(), vertexColors, roughness: 0.5, emissive: '#fff', emissiveIntensity: 0.12, side })),
   };
+  mats.pale = likeness(mats.tissue);
   // Opacity only reaches the shader unchanged on materials marked transparent; depth is still written.
-  for (const m of [mats.paper, mats.tissue, mats.net]) { m.transparent = true; m.depthWrite = true; }
+  for (const m of [mats.paper, mats.tissue, mats.pale, mats.net]) { m.transparent = true; m.depthWrite = true; }
 
   const mesh = (geometry, material, shadows = true) => {
     const m = new THREE.Mesh(geometry, material);
@@ -448,7 +451,9 @@ export function createBouquet(canvas) {
     backdrop.castShadow = false;
     scene.add(backdrop, pivot);
     const satin = new THREE.MeshPhysicalMaterial({ vertexColors, roughness: 0.38, anisotropy: 0.75, anisotropyRotation: PI / 2, sheen: 0.4, sheenRoughness: 0.4, side });
-    return { scene, pivot, key, sky, backdrop, satin };
+    // Each stage has its own paper, so a small photo never recolours the big one.
+    const papers = new Map([mats.kraft, mats.paper, mats.tissue, mats.pale].map(m => [m, likeness(m)]));
+    return { scene, pivot, key, sky, backdrop, satin, papers };
   }
   const main = stage(), small = stage();
   const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 80);
@@ -483,10 +488,15 @@ export function createBouquet(canvas) {
   const bowGeometry = bowShape(), beltGeometry = beltShape();
   const empty = pivot => { pivot.traverse(o => { if (o.userData.own) o.geometry.dispose(); }); pivot.clear(); };
 
-  function fill({ pivot, satin, backdrop }, { stems, wrap, ribbon }) {
+  function fill({ pivot, satin, backdrop, papers }, { stems, wrap, wrapColour, ribbon }) {
     empty(pivot);
     const { disc, bow, floor, view } = WRAPS[wrap], up = new THREE.Vector3(0, 1, 0), t = rad(disc.tilt);
-    pivot.add(wraps[wrap].clone()); // a clone, because the picture stage may use the same wrap
+    const paper = wraps[wrap].clone(); // a clone, because the picture stage may use the same wrap
+    for (const part of paper.children) part.material = papers.get(part.material) || part.material;
+    const { r: red, g: green, b: blue } = new THREE.Color(wrapColour), dark = 0.21 * red + 0.72 * green + 0.07 * blue < 0.05;
+    papers.forEach((m, base) => { m.color.set(wrapColour); m.opacity = dark ? 1 : base.opacity; }); // black paper lets no light through
+    papers.get(mats.pale).color.lerp(new THREE.Color('#fff'), dark ? 0.06 : 0.6);
+    pivot.add(paper);
     backdrop.position.y = floor;
     satin.color.set(ribbon);
     const b = mesh(bowGeometry, satin), belt = mesh(beltGeometry, satin);
@@ -588,7 +598,7 @@ export function createBouquet(canvas) {
 
   /* drawing only when something changes, to spare phone batteries */
   const TILT = [0.03, 1];
-  let view = WRAPS.Kraft.view, turn = 0, turnTo = 0, tilt = 0.2, tiltTo = 0.2, frame = 0, last = 0, pace = 4;
+  let view = WRAPS.Cone.view, turn = 0, turnTo = 0, tilt = 0.2, tiltTo = 0.2, frame = 0, last = 0, pace = 4;
   const jobs = [];
   function fit() {
     const ratio = min(devicePixelRatio, 2), w = Math.floor(canvas.clientWidth * ratio), h = Math.floor(canvas.clientHeight * ratio);

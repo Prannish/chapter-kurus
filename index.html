@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Mukta:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <a class="skip" href="#shop">Skip to the shop</a>
@@ -58,18 +58,21 @@
       </div>
       <form id="builder">
         <h2>Design a bouquet</h2>
-        <p class="lead">Choose up to 12 flowers and tell us your budget. We reply with what we can make for it.</p>
+        <p class="lead">Choose up to 12 flowers, the wrapping and the ribbon. The total adds up as you go.</p>
         <fieldset><legend>Yarn colour</legend><div id="yarns" class="dots"></div></fieldset>
         <fieldset><legend>Tap a flower to add it</legend><div id="flowers"></div>
           <button type="button" class="btn line small" id="undo">Remove last flower</button></fieldset>
         <fieldset><legend>Wrapping</legend><div id="wraps"></div></fieldset>
+        <fieldset><legend>Wrapping colour</legend><div id="papers" class="dots"></div></fieldset>
         <fieldset><legend>Ribbon colour</legend><div id="ribbons" class="dots"></div></fieldset>
-        <label class="field">Budget
-          <select id="budget"><option>Under Rs. 500</option><option selected>Rs. 500 to 1,000</option><option>Rs. 1,000 to 2,000</option><option>Over Rs. 2,000</option><option>Not sure yet</option></select>
-        </label>
         <label class="field">Words for the card (optional)
           <textarea id="note" rows="2" maxlength="200"></textarea>
         </label>
+        <div class="bill">
+          <ul id="bill"></ul>
+          <p class="sum"><strong>Total</strong> <strong id="bill-total" aria-live="polite"></strong></p>
+          <p>We confirm the final price when you message us.</p>
+        </div>
         <button class="btn yellow" id="add-custom">Add bouquet to basket</button>
       </form>
     </div>
@@ -131,8 +134,8 @@
   </div>
 </dialog>
 
-<script src="products.js"></script>
-<script src="order.js"></script>
-<script src="app.js?v=2"></script>
+<script src="products.js?v=3"></script>
+<script src="order.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

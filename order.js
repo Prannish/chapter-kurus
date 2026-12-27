@@ -16,4 +16,16 @@ function orderMessage(lines) {
     'My delivery area: '].join('\n');
 }
 
-if (typeof module !== 'undefined') module.exports = { orderTotal, orderMessage };
+// Rows for a designed bouquet: one per kind and colour of flower, then the wrapping. stems is [[flower, colour], ...].
+function bouquetRows(stems, wrap, wrapColour, prices) {
+  const tally = new Map();
+  for (const [flower, colour] of stems) {
+    const name = `${colour.toLowerCase()} ${flower.toLowerCase()}`, row = tally.get(name) || { name, qty: 0, price: 0 };
+    row.qty++;
+    row.price += prices.flowers[flower];
+    tally.set(name, row);
+  }
+  return [...tally.values(), { name: `${wrapColour.toLowerCase()} ${wrap.toLowerCase()} wrapping with ribbon`, price: prices.wraps[wrap] }];
+}
+
+if (typeof module !== 'undefined') module.exports = { orderTotal, orderMessage, bouquetRows };
