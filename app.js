@@ -91,7 +91,7 @@ const FLOWERS = ['Rose', 'Sunflower', 'Tulip', 'Lily', 'Daisy', 'Carnation'];
 const WRAPS = { Cone: { colour: 'Brown', filler: 'None' }, Layered: { colour: 'Pink', filler: 'None' }, 'Gold edge': { colour: 'White', filler: 'Net' } };
 const FILLERS = ['None', 'Net', "Baby's breath"];
 const FILLER_COLOURS = { White: '#ffffff', Cream: '#f6e7c4', Pink: '#f7a8c4', Red: '#d3263b', Yellow: '#fbd34a', Blue: '#7db9e8', Purple: '#a884d6', Black: '#2b2725' };
-const PAPERS = { White: '#ffffff', Cream: '#f3e2c2', Brown: '#cb9867', Pink: '#f3b3c0', Red: '#c5283c', Yellow: '#f6c65b', Mint: '#9fdcd2', Black: '#2b2725' };
+const PAPERS = { White: '#ffffff', Cream: '#f3e2c2', Brown: '#cb9867', Pink: '#f3b3c0', Red: '#c5283c', Yellow: '#f6c65b', Mint: '#9fdcd2', Black: '#2b2725', Newspaper: 'newspaper' }; // the newspaper print is drawn in bouquet.js, its dot in style.css
 let stems = [['Rose', 'Pink'], ['Daisy', 'White'], ['Tulip', 'Blue'], ['Lily', 'White'], ['Sunflower', 'Yellow'], ['Rose', 'Red'], ['Carnation', 'Pink']];
 let yarn = 'Pink', wrap = 'Gold edge', wrapColour = 'White', ribbon = 'Red', filler = 'Net', fillerColour = 'White';
 let colourPicked = false, fillerPicked = false; // until the visitor picks, each style shows its usual ones
@@ -170,7 +170,7 @@ new IntersectionObserver(async ([seen], watch) => {
   if (!seen.isIntersecting) return;
   watch.disconnect();
   try {
-    stage = (await import('./bouquet.js?v=5')).createBouquet($('#bouquet'));
+    stage = (await import('./bouquet.js?v=6')).createBouquet($('#bouquet'));
     renderBouquet();
     pictureFlowers();
     pictureWraps();

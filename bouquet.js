@@ -2,7 +2,7 @@
 // vendor/three.min.js is three.js 0.187.0 cut down to the names used here: after using a new THREE.* name, rebuild it
 // with esbuild (--bundle --minify --format=esm) from a file that re-exports those names.
 // The ribbon knot sits at 0,0,0, the front of the bouquet faces +z, and flowers grow towards +y.
-import * as THREE from './vendor/three.min.js?v=5';
+import * as THREE from './vendor/three.min.js?v=6';
 
 const { sin, cos, abs, sqrt, min, max, PI } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -296,6 +296,44 @@ const FLOWERS = {
 // Paper cones open wider at the front than the back, so the flowers face you.
 const lean = az => rad(33 + 10 * cos(az));
 const gather = az => 0.5 * sin(az * 13) + 0.3 * sin(az * 21 + 1) + 0.2 * sin(az * 34 + 2); // pleats where the ribbon pulls tight
+// Old newspaper: four columns of made-up stories in brown ink. The print repeats every 1.33 units of paper.
+function newsTexture() {
+  const N = 1024, W = N / 4, c = document.createElement('canvas'), ctx = c.getContext('2d');
+  const words = 'the yarn was soft and every petal took an evening to make by hand while tea grew cold in Kathmandu a rose needs no water when it is made of wool she said and began another row of stitches with a small hook'.split(' ');
+  const heads = ['Fresh Petals', 'A Rose Forever', 'Yarn & Bloom', 'Hook News', 'Soft Stories', 'Made by Hand', 'The Daily Knot', 'Spring Again'];
+  c.width = c.height = N;
+  seed = 12;
+  ctx.fillStyle = '#dcc196'; ctx.fillRect(0, 0, N, N);
+  ctx.textBaseline = 'top';
+  let story = 0;
+  for (let col = 0; col < 4; col++) {
+    const x = col * W + 12, w = W - 24;
+    let y = 8;
+    while (y < N - 24) {
+      ctx.fillStyle = '#4a3524';
+      const size = 34 + Math.floor(rnd() * 3) * 12;
+      ctx.font = `bold ${size}px Georgia, serif`;
+      if (y + size + 60 < N) { ctx.fillText(heads[story++ % heads.length], x, y, w); y += size + 8; ctx.fillRect(x, y, w, 2); y += 10; }
+      ctx.fillStyle = '#6d5239';
+      ctx.font = '19px Georgia, serif';
+      for (let lines = 6 + Math.floor(rnd() * 8); lines && y < N - 24; lines--, y += 23) {
+        let line = '';
+        while (ctx.measureText(line).width < w - 40) line += words[Math.floor(rnd() * words.length)] + ' ';
+        ctx.fillText(line.trim(), x, y, w);
+      }
+      y += 14;
+    }
+    ctx.fillStyle = '#a58660'; ctx.fillRect(col * W, 0, 2, N);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.setScalar(0.75);
+  t.anisotropy = 8;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+// Where a point of a cone lies once the paper is rolled out flat: s from the tip, turned by angle.
+const flatten = (s, angle) => [s * sin(angle), s * cos(angle)];
 function sheet(shape, colour, { az, half, L, drop = 0.3, flare = 0.12, out = 0, curl = 0.1, from = 0, to = 1 }) {
   shape.grid(from ? 1 : 30, 44, colour, (q, j) => {
     const v = j * 2 - 1, u = lerp(from, to, q), s = u * L * (1 - drop * abs(v));
@@ -303,14 +341,14 @@ function sheet(shape, colour, { az, half, L, drop = 0.3, flare = 0.12, out = 0, 
     const pleat = gather(phi) * 0.045 * smooth(0, 0.12, u) * (1 - smooth(0.1, 0.75, u));
     // Long shallow folds, and side edges that roll back like bent paper.
     const r = 0.13 + out + s * sin(a) + pleat + 0.03 * u * sin(v * 4.5 + az) + 0.012 * u * sin(v * 11 + az * 2) + curl * u * abs(v) ** 5;
-    return [r * sin(phi), s * cos(a) - curl * 0.4 * u * abs(v) ** 5, r * cos(phi), v * half / 30, u * L * 0.7, lerp(0.85, 1, smooth(0, 0.5, u))];
+    return [r * sin(phi), s * cos(a) - curl * 0.4 * u * abs(v) ** 5, r * cos(phi), ...flatten(s, (phi - rad(az)) * sin(a)), lerp(0.85, 1, smooth(0, 0.5, u))];
   });
 }
 function skirt(shape, colour, { drop, r1, from = 0, grow = 0 }) {
   shape.grid(from ? 1 : 22, 144, colour, (q, j) => {
     const u = lerp(from, 1, q), a = j * 2 * PI;
     const r = lerp(0.15, r1, smooth(-0.2, 0.85, u)) * (1 + 0.1 * u * sin(a * 4 + 0.6) + 0.045 * u * sin(a * 7 + 2)) + gather(a) * 0.05 * smooth(0, 0.1, u) * (1 - smooth(0.15, 0.9, u)) + grow;
-    return [r * sin(a), -u * drop, r * cos(a), j * 4, u, lerp(0.85, 1, smooth(0, 0.4, u))];
+    return [r * sin(a), -u * drop, r * cos(a), -j * 4, -u * drop * 1.25, lerp(0.85, 1, smooth(0, 0.4, u))];
   });
 }
 
@@ -326,7 +364,7 @@ const WRAPS = {
         const pinch = Math.exp(-((y / 0.16) ** 2));
         const r = 0.13 + 0.05 * smooth(0, -0.85, y) + max(0, y) * 0.25 + 0.075 * v - pinch * (0.02 + 0.02 * gather(phi))
           + 0.045 * u * (dent((v * 3) % 1, u * 0.99) - 0.5) + 0.05 * smooth(0.9, 1, u) ** 2 + 0.035 * smooth(0.985, 1, v);
-        return [r * sin(phi), y, r * cos(phi), v * 4, u * 2, lerp(0.85, 1, smooth(0.15, 0.5, u))];
+        return [r * sin(phi), y, r * cos(phi), ...(y > 0 ? flatten(y + 0.52, phi * 0.243) : [phi * 0.126, y + 0.52]), lerp(0.85, 1, smooth(0.15, 0.5, u))];
       });
       add(s, m.kraft);
     },
@@ -537,6 +575,19 @@ export function createBouquet(canvas) {
     net: seeThrough(new THREE.MeshStandardMaterial({ map: netTexture(), vertexColors, roughness: 0.5, side })),
   };
   mats.pale = likeness(mats.tissue);
+  // Printed paper reads the right way round on both faces.
+  const news = newsTexture(), printed = m => {
+    const copy = likeness(m), before = m.onBeforeCompile;
+    copy.map = news;
+    copy.roughness = 0.9;
+    copy.transparent = false; // see-through sheets draw their back faces as front ones, which would mirror the words
+    copy.onBeforeCompile = (p, r) => {
+      before.call(copy, p, r);
+      p.fragmentShader = p.fragmentShader.replace('#include <map_fragment>', 'diffuseColor *= texture2D(map, vec2(gl_FrontFacing ? vMapUv.x : -vMapUv.x, vMapUv.y));');
+    };
+    copy.customProgramCacheKey = () => m.customProgramCacheKey() + 'printed';
+    return copy;
+  };
   // Opacity only reaches the shader unchanged on materials marked transparent; depth is still written.
   for (const m of [mats.paper, mats.tissue, mats.pale, mats.net]) { m.transparent = true; m.depthWrite = true; }
 
@@ -574,8 +625,9 @@ export function createBouquet(canvas) {
     const satin = new THREE.MeshPhysicalMaterial({ vertexColors, roughness: 0.38, anisotropy: 0.75, anisotropyRotation: PI / 2, sheen: 0.4, sheenRoughness: 0.4, side });
     // Each stage has its own paper, so a small photo never recolours the big one.
     const papers = new Map([mats.kraft, mats.paper, mats.tissue, mats.pale].map(m => [m, likeness(m)]));
+    const prints = new Map([...papers.keys()].map(m => [m, printed(m)]));
     const fillers = { net: likeness(mats.net), petals: likeness(mats.petals) };
-    return { scene, pivot, key, sky, backdrop, satin, papers, fillers };
+    return { scene, pivot, key, sky, backdrop, satin, papers, prints, fillers };
   }
   const main = stage(), small = stage();
   const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 80);
@@ -622,14 +674,15 @@ export function createBouquet(canvas) {
   const bowGeometry = bowShape(), beltGeometry = beltShape();
   const empty = pivot => { pivot.traverse(o => { if (o.userData.own) o.geometry.dispose(); }); pivot.clear(); };
 
-  function fill({ pivot, satin, backdrop, papers, fillers }, { stems, wrap, wrapColour, ribbon, filler, fillerColour }) {
+  function fill({ pivot, satin, backdrop, papers, prints, fillers }, { stems, wrap, wrapColour, ribbon, filler, fillerColour }) {
     empty(pivot);
     const { disc, bow, floor, view } = WRAPS[wrap], up = new THREE.Vector3(0, 1, 0), t = rad(disc.tilt);
     const paper = wraps[wrap].clone(); // a clone, because the picture stage may use the same wrap
-    for (const part of paper.children) part.material = papers.get(part.material) || part.material;
-    const { r: red, g: green, b: blue } = new THREE.Color(wrapColour), dark = 0.21 * red + 0.72 * green + 0.07 * blue < 0.05;
-    papers.forEach((m, base) => { m.color.set(wrapColour); m.opacity = dark ? 1 : base.opacity; }); // black paper lets no light through
-    papers.get(mats.pale).color.lerp(new THREE.Color('#fff'), dark ? 0.06 : 0.6);
+    const print = wrapColour === 'newspaper', skins = print ? prints : papers;
+    for (const part of paper.children) part.material = skins.get(part.material) || part.material;
+    const { r: red, g: green, b: blue } = new THREE.Color(print ? '#fff' : wrapColour), dark = 0.21 * red + 0.72 * green + 0.07 * blue < 0.05;
+    skins.forEach((m, base) => { m.color.set(print ? '#fff' : wrapColour); m.opacity = dark || print ? 1 : base.opacity; }); // black paper lets no light through
+    skins.get(mats.pale).color.lerp(new THREE.Color('#fff'), dark ? 0.06 : 0.6);
     pivot.add(paper);
     if (filler !== 'None') {
       const parts = fillerGeometry(wrap, filler);

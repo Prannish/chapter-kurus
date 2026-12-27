@@ -78,6 +78,7 @@ legend { padding: 0; margin-bottom: 10px; }
 .dots label { position: relative; cursor: pointer; }
 .dots input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 .dot { display: block; width: 44px; height: 44px; border-radius: 50%; border: 4px solid #fff; }
+.dot[title="Newspaper"] { background: repeating-linear-gradient(#5b4431 0 1.5px, transparent 1.5px 5px) 50% 65% / 24px 17px no-repeat, linear-gradient(#5b4431, #5b4431) 50% 22% / 20px 4px no-repeat, #dcc196; }
 .dots input:checked + .dot { box-shadow: 0 0 0 3px var(--cocoa); }
 .dots input:focus-visible + .dot { outline: 3px solid var(--cocoa); outline-offset: 5px; }
 #flowers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
