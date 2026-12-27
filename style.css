@@ -66,10 +66,10 @@ button { cursor: pointer; }
 
 .build { display: grid; grid-template-columns: 1fr 1.1fr; gap: 64px; align-items: start; }
 .preview { position: sticky; top: 110px; text-align: center; }
-#bouquet { display: block; width: 100%; height: min(660px, 68vh); cursor: grab; touch-action: pan-y; user-select: none; }
+#bouquet { display: block; width: 100%; height: min(660px, 68vh); border-radius: 22px; background: #dcb3b9; cursor: grab; touch-action: pan-y; user-select: none; }
 #bouquet:active { cursor: grabbing; }
 .flat #bouquet, .flat #flowers canvas, .flat #wraps canvas { display: none; }
-#turn { font-weight: 600; }
+#turn { margin-top: 10px; font-weight: 600; }
 #stems { min-height: 3.2em; }
 fieldset { border: 0; padding: 0; margin-top: 28px; }
 legend, .field { font-weight: 700; }
@@ -81,14 +81,14 @@ legend { padding: 0; margin-bottom: 10px; }
 .dots input:checked + .dot { box-shadow: 0 0 0 3px var(--cocoa); }
 .dots input:focus-visible + .dot { outline: 3px solid var(--cocoa); outline-offset: 5px; }
 #flowers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
-#flowers button { border: 0; border-radius: 14px; background: #fff; padding: 10px 6px; font-weight: 600; }
+#flowers button { border: 0; border-radius: 14px; background: #fff; padding: 0 0 8px; overflow: hidden; font-weight: 600; }
 #flowers button:disabled { opacity: .45; cursor: default; }
-#flowers canvas { display: block; width: 100px; max-width: 100%; margin: 0 auto 2px; }
+#flowers canvas { display: block; width: 100%; height: auto; margin-bottom: 6px; background: #dcb3b9; }
 #wraps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 #wraps label { position: relative; cursor: pointer; }
 #wraps input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
-.pic { display: block; height: 100%; padding: 8px 6px 10px; border-radius: 14px; background: #fff; text-align: center; font-weight: 600; line-height: 1.2; }
-.pic canvas { display: block; width: 120px; max-width: 100%; margin: 0 auto 6px; }
+.pic { display: block; height: 100%; padding-bottom: 10px; overflow: hidden; border-radius: 14px; background: #fff; text-align: center; font-weight: 600; line-height: 1.2; }
+.pic canvas { display: block; width: 100%; height: auto; margin-bottom: 6px; background: #dcb3b9; }
 #wraps input:checked + .pic { box-shadow: 0 0 0 3px var(--cocoa); }
 #wraps input:focus-visible + .pic { outline: 3px solid var(--cocoa); outline-offset: 5px; }
 .field { display: block; margin-top: 24px; }

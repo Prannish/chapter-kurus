@@ -120,10 +120,10 @@ swatches('#yarns', YARN, 'yarn', yarn, v => { yarn = v; pictureFlowers(); });
 swatches('#ribbons', RIBBONS, 'ribbon', ribbon, v => { ribbon = v; });
 $('#wraps').append(...WRAPS.map(w => el('label', {},
   el('input', { type: 'radio', name: 'wrap', value: w, checked: w === wrap, onchange: () => { wrap = w; renderBouquet(); } }),
-  el('span', { className: 'pic' }, el('canvas', { width: 240, height: 300 }), w))));
+  el('span', { className: 'pic' }, el('canvas', { width: 380, height: 440 }), w))));
 
 $('#flowers').append(...FLOWERS.map(f =>
-  el('button', { type: 'button', onclick: () => { stems.push([f, yarn]); renderBouquet(); } }, el('canvas', { width: 200, height: 200 }), f)));
+  el('button', { type: 'button', onclick: () => { stems.push([f, yarn]); renderBouquet(); } }, el('canvas', { width: 380, height: 360 }), f)));
 $('#undo').onclick = () => { stems.pop(); renderBouquet(); };
 $('#builder').onsubmit = e => {
   e.preventDefault();
@@ -139,7 +139,7 @@ new IntersectionObserver(async ([seen], watch) => {
   if (!seen.isIntersecting) return;
   watch.disconnect();
   try {
-    stage = (await import('./bouquet.js')).createBouquet($('#bouquet'));
+    stage = (await import('./bouquet.js?v=2')).createBouquet($('#bouquet'));
     renderBouquet();
     pictureFlowers();
     const sample = [['Rose', YARN.Pink], ['Daisy', YARN.White], ['Rose', YARN.Red], ['Daisy', YARN.White], ['Rose', YARN.Pink]];
